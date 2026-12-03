@@ -11,7 +11,7 @@ class AppErrorBoundary extends React.Component {
     if (this.state.error) return <main className="fatal-error" role="alert">
       <h1>Preventivi Pro non è riuscito ad avviarsi</h1>
       <p>Si è verificato un errore nell’interfaccia. Ricarica la pagina; se persiste, invia questo messaggio all’assistenza.</p>
-      <pre>{String(this.state.error?.message || this.state.error)}</pre>
+      <p>Codice errore: ERRORE-AVVIO. Controlla la console del browser o contatta l’assistenza.</p>
       <button type="button" onClick={() => window.location.reload()}>Ricarica applicazione</button>
     </main>;
     return this.props.children;
