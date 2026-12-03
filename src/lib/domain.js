@@ -22,7 +22,7 @@ export const DEFAULT_SETTINGS = {
 };
 
 export function defaultDb() {
-  return { quotes: [], items: [], clients: [], trash: [], quoteFolders: [], settings: { ...DEFAULT_SETTINGS, categoryTemplates: {} } };
+  return { quotes: [], items: [], clients: [], trash: [], quoteFolders: [], declarations: [], settings: { ...DEFAULT_SETTINGS, categoryTemplates: {} } };
 }
 
 export function todayISO() {
@@ -76,7 +76,12 @@ export function normalizeDb(value) {
   })).filter(client => client.name.trim()) : [];
   const defaultVat = Math.min(100, Math.max(0, Number(settings.defaultVat) || 0));
   const trash = Array.isArray(d.trash) ? d.trash.filter(entry => entry && typeof entry === 'object' && !Array.isArray(entry) && ['quote', 'client', 'catalog'].includes(entry.type) && entry.data && typeof entry.data === 'object').map((entry, index) => ({ ...entry, id: String(entry.id || `trash-${index}`), type: entry.type, label: String(entry.label || entry.data.number || entry.data.name || entry.data.desc || 'Elemento eliminato'), deletedAt: String(entry.deletedAt || '') })) : [];
-  return { quotes, items, clients, trash, quoteFolders, settings: { ...settings, defaultVat } };
+  const declarations = Array.isArray(d.declarations) ? d.declarations.filter(item => item && typeof item === 'object' && !Array.isArray(item) && item.data && typeof item.data === 'object').map((item, index) => ({
+    ...item, id: String(item.id || `declaration-${index}`), client: String(item.client || item.data.client || ''),
+    docNo: String(item.docNo || item.data.docNo || ''), issueDate: String(item.issueDate || item.data.issueDate || ''),
+    createdAt: String(item.createdAt || ''), updatedAt: String(item.updatedAt || ''),
+  })) : [];
+  return { quotes, items, clients, trash, quoteFolders, declarations, settings: { ...settings, defaultVat } };
 }
 
 export function quoteNumber(quotes = [], date = todayISO()) {
