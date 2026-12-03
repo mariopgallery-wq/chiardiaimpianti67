@@ -1,46 +1,51 @@
-
 name: Deploy Preventivi Pro to GitHub Pages
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Setup Node.js 24
-        uses: actions/setup-node@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
 
-      - name: Configure Pages
+      - name: Configure GitHub Pages
         uses: actions/configure-pages@v6
 
       - name: Install dependencies
-        timeout-minutes: 15
         run: npm install --no-audit --no-fund --prefer-online --fetch-retries=5 --fetch-timeout=120000
 
-      - name: Run automated tests
+      # Report dependency advisories without preventing a Pages deployment.
+      - name: Check dependency vulnerabilities
+        run: npm audit --audit-level=high || echo "Dependency audit reported advisories; see output above."
+
+      - name: Run tests
         run: npm test
 
-      - name: Compile React application
+      - name: Build site
         run: npm run build
 
-      - name: Verify compiled website
+      - name: Verify built site
         shell: bash
         run: |
           set -euo pipefail
@@ -48,22 +53,21 @@ jobs:
           test -d dist/assets
           find dist/assets -maxdepth 1 -type f \( -name '*.js' -o -name '*.css' \) -size +0c | grep -q .
           if grep -q 'src/main.jsx' dist/index.html; then
-            echo "ERRORE: riferimento sorgente non compilato."
+            echo "ERROR: source entry was not compiled."
             exit 1
           fi
           worker_file=$(find dist/assets -maxdepth 1 -type f -name 'pdf.worker*.mjs' -size +100k -print -quit)
           if [ -z "$worker_file" ]; then
-            echo "ERRORE: worker PDF.js non trovato."
+            echo "ERROR: PDF.js worker was not found."
             exit 1
           fi
-          first_char=$(head -c 1 "$worker_file")
-          if [ "$first_char" = "<" ]; then
-            echo "ERRORE: il worker PDF contiene HTML."
+          if [ "$(head -c 1 "$worker_file")" = "<" ]; then
+            echo "ERROR: PDF.js worker contains HTML instead of JavaScript."
             exit 1
           fi
-          echo "Verifica completata."
+          echo "Build verification completed."
 
-      - name: Upload compiled website
+      - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
@@ -71,12 +75,15 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Publish website
+      - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@v5.0.1
