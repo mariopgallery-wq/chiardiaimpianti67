@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './declaration.css';
+import { assertSafeImageFile, assertImageDimensions, assertFileSize, safeImageDataUrl, FILE_LIMITS } from './lib/security.js';
 
 const LOGO_URL = './logo-chiaradia.png';
 const EMPTY_FORM = () => ({
@@ -44,8 +45,10 @@ function normalizeForm(source = {}) {
     assertions: Array.isArray(source.assertions) ? source.assertions : [],
     attachments: Array.isArray(source.attachments) ? source.attachments : [],
     materialDocs: Array.isArray(source.materialDocs) ? source.materialDocs : [],
-    signatures: { ...defaults.signatures, ...(source.signatures || {}) },
-    materials: Array.isArray(source.materials) ? source.materials.map(row => ({ brand: '', model: '', qty: '', ...row })) : defaults.materials,
+    signatures: Object.fromEntries(Object.keys(defaults.signatures).map(key => [
+      key, safeImageDataUrl(source.signatures?.[key], FILE_LIMITS.storedImageBytes),
+    ])),
+    materials: Array.isArray(source.materials) ? source.materials.slice(0, 1000).map(row => ({ brand: '', model: '', qty: '', ...row })) : defaults.materials,
   };
 }
 function displayDate(value) {
@@ -152,11 +155,13 @@ function DeclarationPages({ data, total, scale = 1 }) {
 }
 
 async function prepareSignature(file) {
+  assertSafeImageFile(file, FILE_LIMITS.signatureBytes, 'Firma');
   const source = await new Promise((resolve, reject) => {
     const reader = new FileReader(); reader.onerror = () => reject(new Error('Impossibile leggere il file firma.'));
     reader.onload = () => resolve(reader.result); reader.readAsDataURL(file);
   });
   const image = await new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('Formato immagine non valido.')); img.src = source; });
+  assertImageDimensions(image.naturalWidth, image.naturalHeight, FILE_LIMITS.imagePixels, 'Firma');
   const factor = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
   const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(image.naturalWidth * factor)); canvas.height = Math.max(1, Math.round(image.naturalHeight * factor));
   const context = canvas.getContext('2d', { willReadFrequently: true }); context.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -244,8 +249,13 @@ export default function DeclarationWorkspace({ records = [], onChange, notify })
   };
   const importData = async (file) => {
     if (!file) return;
-    try { patch(normalizeForm(JSON.parse(await file.text()))); setStatus('Dati importati nell’editor.'); }
-    catch { notify?.('Il file selezionato non è un JSON di dichiarazione valido.'); }
+    try {
+      assertFileSize(file, FILE_LIMITS.declarationJsonBytes, 'Backup dichiarazione');
+      patch(normalizeForm(JSON.parse(await file.text())));
+      setStatus('Dati importati nell’editor.');
+    } catch (error) {
+      notify?.(error?.message || 'Il file selezionato non è un JSON di dichiarazione valido.');
+    }
   };
   const updateMaterial = (index, key, value) => patch({ materials: form.materials.map((row, i) => i === index ? { ...row, [key]: value } : row) });
   const handleSignature = async (key, file) => {
