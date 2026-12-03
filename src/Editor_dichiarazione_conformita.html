@@ -3465,12 +3465,21 @@ document.getElementById('printBtn').addEventListener('click',async()=>{
    html2canvas:{scale:2,backgroundColor:'#ffffff',useCORS:false,logging:false,windowWidth:794,windowHeight:1123,scrollX:0,scrollY:0,foreignObjectRendering:false,removeContainer:true,onclone:(clonedDoc)=>{const root=clonedDoc.querySelector('[aria-hidden="true"]');if(root){root.style.position='absolute';root.style.left='0';root.style.top='0';root.style.zIndex='2147483647';root.style.visibility='visible';root.style.opacity='1';root.style.display='block';}clonedDoc.querySelectorAll('.pdf-export-page').forEach((page)=>{page.style.visibility='visible';page.style.display='block';page.style.transform='none';page.style.zoom='1';page.style.width='210mm';page.style.height='297mm';page.style.minHeight='297mm';page.style.maxHeight='297mm';page.style.breakInside='avoid';});}},
    jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
    pagebreak:{mode:['css','legacy'],after:'.pdf-export-page:not(:last-child)'}
-  }).from(exportRoot).save();
+  }).from(exportRoot).outputPdf('blob');
+  if(window.parent!==window){
+   window.parent.postMessage({type:'declaration-pdf',blob:pdfBlob,filename},'*');
+  }else{
+   const pdfUrl=URL.createObjectURL(pdfBlob);
+   const downloadLink=document.createElement('a');
+   downloadLink.href=pdfUrl;downloadLink.download=filename;downloadLink.style.display='none';
+   document.body.appendChild(downloadLink);downloadLink.click();downloadLink.remove();
+   setTimeout(()=>URL.revokeObjectURL(pdfUrl),60000);
+  }
   status.textContent='PDF generato e download avviato.';
  }catch(error){
   console.error('Errore durante la creazione del PDF:',error);
   status.textContent='Non è stato possibile creare il PDF.';
-  alert('Non è stato possibile creare il PDF. Riprova; se il problema continua, riapri l’editor nel browser.');
+  alert(`Non è stato possibile creare il PDF: ${error?.message||'errore di generazione'}. Riprova.`);
  }finally{
   exportRoot.remove();button.disabled=false;button.textContent=previousLabel;
  }
