@@ -1,3 +1,5 @@
+import { safeImageDataUrl, FILE_LIMITS } from './security.js';
+
 export const CATEGORIES = [
   'Impianto elettrico',
   'Climatizzazione',
@@ -33,6 +35,9 @@ export function todayISO() {
 export function normalizeDb(value) {
   const d = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const settings = { ...DEFAULT_SETTINGS, categoryTemplates: {}, ...(d.settings && typeof d.settings === 'object' && !Array.isArray(d.settings) ? d.settings : {}) };
+  // Only embedded raster images are accepted from imported backups. This prevents
+  // a backup from making the browser request arbitrary remote image URLs.
+  settings.logoData = safeImageDataUrl(settings.logoData, FILE_LIMITS.logoBytes);
   if (String(settings.payment || '').trim() === '70% a conferma lavoro\n30% a completamento') settings.payment = '';
   if (!settings.categoryTemplates || typeof settings.categoryTemplates !== 'object' || Array.isArray(settings.categoryTemplates)) settings.categoryTemplates = {};
   const quoteFolders = Array.isArray(d.quoteFolders) ? d.quoteFolders.filter(folder => folder && typeof folder === 'object' && !Array.isArray(folder)).map((folder, index) => ({
