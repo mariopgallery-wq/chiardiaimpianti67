@@ -46,11 +46,26 @@ export default function DeclarationWorkspace({ records = [], onChange, notify })
         setPendingState(data.state);
         if (activeId) onChange(records.map(item => item.id === activeId ? { ...item, data: data.state, updatedAt: new Date().toISOString(), client: data.state.client || item.client, docNo: data.state.docNo || item.docNo, issueDate: data.state.issueDate || item.issueDate } : item));
       }
+      if (data.type === 'declaration-pdf') {
+        if (!(data.blob instanceof Blob) || data.blob.type !== 'application/pdf') {
+          notify?.('Il file PDF generato non è valido. Riprova.');
+          return;
+        }
+        const url = URL.createObjectURL(data.blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = data.filename || 'dichiarazione-di-conformita.pdf';
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      }
       if (data.type === 'declaration-save') saveRecord(data.state);
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [activeId, active, records, onChange, pendingState]);
+  }, [activeId, active, records, onChange, pendingState, notify]);
 
   const saveRecord = (data = pendingState) => {
     if (!data) { notify?.('Compila almeno un campo prima di salvare.'); return; }
