@@ -7,6 +7,7 @@ import { CATEGORIES, DEFAULT_SETTINGS, defaultDb, normalizeDb, calcTotal, money,
 import { parseQuoteText } from './lib/importQuote.js';
 import { createQuotePdf } from './lib/shareQuotePdf.js';
 import { parsePastedWorkLines } from './lib/pasteWorkLines.js';
+import { assertFileSize, FILE_LIMITS } from './lib/security.js';
 import DeclarationWorkspace from './DeclarationWorkspace.jsx';
 import Brand from './components/common/Brand.jsx';
 import EmptyState from './components/common/EmptyState.jsx';
@@ -180,7 +181,16 @@ export default function App() {
         if (alive) { console.error('Sessione Supabase:', error); setBooting(false); setSyncMessage(error.message || 'Impossibile verificare la sessione.'); }
       }
     })();
-    const onAuthenticated = (event) => { if (alive && event.detail) hydrateUser(event.detail); };
+    const onAuthenticated = async () => {
+      // Never trust a user object passed through a DOM event: revalidate the
+      // active session against Supabase before loading any account workspace.
+      try {
+        const { data, error } = await supabase.auth.getUser();
+        if (alive && !error && data?.user) await hydrateUser(data.user);
+      } catch (error) {
+        if (alive) console.error('Verifica account autenticato:', error);
+      }
+    };
     window.addEventListener('preventivi:authenticated', onAuthenticated);
     return () => { alive = false; authListener.subscription.unsubscribe(); window.removeEventListener('preventivi:authenticated', onAuthenticated); clearTimeout(cloudTimer.current); clearTimeout(toastTimer.current); };
   }, [hydrateUser]);
@@ -604,6 +614,8 @@ export default function App() {
   };
   const importBackup = (file) => {
     if (!file) return;
+    try { assertFileSize(file, FILE_LIMITS.backupBytes, 'Backup'); }
+    catch (error) { notify(error.message); return; }
     const reader = new FileReader();
     reader.onload = () => {
       try {
