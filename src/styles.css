@@ -797,6 +797,4 @@ img { max-width:100%; }
 .declaration-card-actions{display:flex;align-items:center;gap:7px}
 .declaration-empty{padding:42px 18px;text-align:center;color:var(--muted,#718096)}
 .declaration-empty strong{color:var(--text,#172033)}
-.declaration-frame-wrap{border:1px solid var(--border,#dce2e8);border-radius:12px;overflow:hidden;background:#e9edf0}
-.declaration-frame{display:block;width:100%;height:calc(100vh - 180px);min-height:920px;border:0;background:#e9edf0}
-@media(max-width:760px){.declaration-card{align-items:flex-start;flex-wrap:wrap}.declaration-card-actions{width:100%;justify-content:flex-end}.declaration-frame{height:calc(100vh - 210px);min-height:1200px}.declaration-card-main{flex-basis:calc(100% - 60px)}}
+@media(max-width:760px){.declaration-card{align-items:flex-start;flex-wrap:wrap}.declaration-card-actions{width:100%;justify-content:flex-end}.declaration-card-main{flex-basis:calc(100% - 60px)}}
