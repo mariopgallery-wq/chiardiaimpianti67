@@ -1,0 +1,15 @@
+{
+  "print_sensitive_files_sha256_unchanged": {
+    "src/declaration.css": "01cbc7c0ce12bd42545b862115c14d337c86d7d0aa4dd864cb9adcd02b119f77",
+    "src/styles.css": "56e8fc37bd833096867f1a52a89357a598e1a29d958c34990b9f0fd4ce75d301"
+  },
+  "print_sensitive_files_unchanged": true,
+  "quote_document_component_sha256": "f860ccb595c3b7dc303dcce3b0c175c237b1ad463accee19ce2c1e9fecf2a38e",
+  "document_import_functions_sha256": "6b62a10a5e7b2c7a1c1ddd50a4e254c3c8d5b398a267fb9fb4d346955c82372a",
+  "app_component_body_sha256": "d8a6e7b91f4a607b7f0a99713a54f026f42edfb74ccd632bff642161a4de9bad",
+  "notes": "I fogli CSS di stampa, il markup React dei documenti, i gestori di stampa e il componente preventivo sono verificati con SHA-256. I controlli di sicurezza sono stati aggiunti ai flussi di importazione senza modificare il layout dei documenti.",
+  "declaration_print_markup_sha256": "2ff646416bd883a75fae66ae64bd2bfeffc6360ff018a2d2aa593cc47c3dfc2d",
+  "quote_print_handler_sha256": "510558f48c66bd1f25bd21d0a3b04886725840ed37a444f85e2daea8840306c3",
+  "declaration_print_handler_sha256": "9ccf5ee6d1c1d72e00fdf2b0c92f8ad5f4c92b3eff93a0ea58f94486a0a1eb48",
+  "word_layout_parser_sha256": "531ba5c28da341e7c5c5c4b8cc78d5d1e45bc323609fc43200358042e15605c8"
+}
