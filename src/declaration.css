@@ -1,0 +1,82 @@
+.declaration-editor-layout{grid-template-columns:minmax(0,1fr) minmax(390px,.9fr);align-items:start}
+.declaration-edit-panel{gap:14px}
+.declaration-edit-panel .field{margin-top:12px}
+.declaration-edit-panel .field:first-child{margin-top:0}
+.declaration-edit-panel .form-grid{margin-top:12px}
+.decl-form-checks{display:grid;gap:8px;margin-top:8px}
+.decl-form-checks label{display:flex;align-items:flex-start;gap:9px;color:#46546a;font-size:12px;line-height:1.45;cursor:pointer}
+.decl-form-checks input{width:16px;height:16px;flex:none;margin:1px 0 0;accent-color:#19364f}
+.decl-material-editor{display:grid;gap:7px}
+.decl-material-edit-row{display:grid;grid-template-columns:24px minmax(0,.8fr) minmax(0,1.3fr) 76px 30px;align-items:center;gap:7px}
+.decl-material-edit-row>span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#edf2fb;color:#35558e;font-size:10px;font-weight:800}
+.decl-material-edit-row input{min-width:0;width:100%;height:36px;border:1px solid #dfe4ec;border-radius:7px;padding:7px 8px;font-size:13px}
+.decl-material-edit-row .icon-button{width:29px;height:29px}
+.decl-signature-editors{display:grid;gap:9px;margin-top:12px}
+.decl-signature-upload{display:grid;grid-template-columns:minmax(130px,1fr) minmax(140px,1.4fr);gap:10px;align-items:center;padding:10px;border:1px solid #e8ebf0;border-radius:9px}
+.decl-signature-upload>strong{font-size:12px;color:#46546a}
+.decl-signature-upload>input{min-width:0;max-width:100%;font-size:11px}
+.decl-signature-preview{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.decl-signature-preview img{max-width:180px;width:50%;height:65px;object-fit:contain;background:#fff}
+.declaration-preview-panel{position:sticky;top:88px;min-width:0;overflow:hidden}
+.declaration-preview-viewport{overflow:auto;max-height:calc(100vh - 230px);min-height:500px;padding:16px;background:#eef0f3;border-radius:9px}
+.decl-preview-scale{position:relative;margin:0 auto}
+.decl-preview-pages{position:absolute;left:0;top:0;width:210mm;transform-origin:top left}
+.decl-page{position:relative;box-sizing:border-box;display:flex;flex-direction:column;width:210mm;height:297mm;min-height:297mm;margin:0 0 14px;padding:9mm 12mm 12mm;overflow:hidden;background:#fff;color:#252d35;box-shadow:0 5px 22px rgba(28,43,59,.14);font:10pt Arial,Helvetica,sans-serif;line-height:1.25;page:declarationPage;break-after:page;page-break-after:always}
+.decl-page:last-child{break-after:auto;page-break-after:auto}
+.decl-page-header{display:grid;grid-template-columns:1fr 1.12fr;gap:5mm;align-items:start;min-height:45mm;padding:1mm 0 2mm;border-bottom:.3mm solid #183b5b}
+.decl-company{display:flex;flex-direction:column;align-items:center;gap:2mm;text-align:center;color:#303942;font-size:6.4pt;line-height:1.2}
+.decl-company img{width:56mm;height:28mm;object-fit:contain}
+.decl-doc-head{display:flex;flex-direction:column;align-items:center;min-height:100%;text-align:center;color:#183b5b}
+.decl-doc-head h1{margin:0;font-size:12pt;line-height:1.15;letter-spacing:.1pt}
+.decl-doc-head h2{margin:1mm 0 1.4mm;font-size:8.7pt;line-height:1.15}
+.decl-gold-rule{width:82%;height:1.5px;margin-bottom:1.4mm;background:#b39256}
+.decl-lawline{font-size:6.4pt;line-height:1.2;color:#64717e}
+.decl-doc-id{width:100%;margin-top:auto;padding-top:1mm;border-top:.25mm solid #d5dce3;color:#183b5b;font-size:8.4pt;font-weight:700;letter-spacing:.1pt}
+.decl-section-title{margin:2.2mm 0 1.8mm;padding:1.3mm 2.4mm;border:.3mm solid #d5dce3;background:#f1f5f8;color:#183b5b;font-size:8pt;letter-spacing:.25pt}
+.decl-text{margin:1.2mm 1.5mm;color:#252d35}
+.decl-small{font-size:7.6pt;line-height:1.3}
+.decl-muted{color:#7b8791}
+.decl-fieldline{display:flex;align-items:flex-end;gap:2mm;min-height:5.2mm;margin:1.5mm 1.5mm;font-size:8pt}
+.decl-fieldline strong{white-space:nowrap;font-weight:600}
+.decl-fieldline>span{flex:1;min-width:18mm;min-height:4mm;padding:0 1mm .4mm;border-bottom:.25mm solid #d5dce3;white-space:pre-wrap;overflow-wrap:anywhere}
+.decl-row{display:grid;grid-template-columns:1fr 1fr;gap:5mm}
+.decl-choices,.decl-material-checks{display:flex;align-items:center;flex-wrap:wrap;gap:2mm 4mm;margin:1.3mm 1.5mm;font-size:7.7pt}
+.decl-choice{display:inline-flex;align-items:center;gap:1mm;white-space:nowrap}
+.decl-box{display:inline-flex;flex:none;box-sizing:border-box;width:3.1mm;height:3.1mm;align-items:center;justify-content:center;border:.3mm solid #183b5b;color:#183b5b;font-size:7pt;line-height:1}
+.decl-list{display:grid;gap:.65mm;margin:1mm 1.5mm;padding:0;list-style:none;font-size:7.6pt;line-height:1.25}
+.decl-list li{display:flex;align-items:flex-start;gap:1.5mm}
+.decl-list .decl-box{margin-top:.4mm}
+.decl-attachment-title{margin:1.2mm 1.5mm .7mm;color:#183b5b;font-size:7.6pt;font-weight:700}
+.decl-date-sign{display:grid;grid-template-columns:1fr 1.6fr;gap:8mm;min-height:6mm;margin:4mm 4mm 2mm;padding-bottom:.5mm;font-size:8.5pt}
+.decl-signrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));justify-content:space-between;gap:5mm;margin:2.5mm 0 1mm;text-align:center}
+.decl-sign-cell{min-width:0;color:#6b7782;font-size:7.4pt}
+.decl-sign-slot{position:relative;box-sizing:border-box;width:100%;height:20mm;margin:2mm auto 0;border-bottom:.3mm solid #d5dce3}
+.decl-sign-slot.has-signature{height:27mm}
+.decl-sign-slot img{position:absolute;left:50%;bottom:1mm;width:100%;height:24mm;transform:translateX(-50%);object-fit:contain;object-position:center bottom}
+.decl-page-footer{position:absolute;right:12mm;bottom:5mm;left:12mm;padding-top:1.2mm;border-top:.2mm solid #dce2e6;color:#66727e;text-align:right;font-size:6.5pt}
+.decl-legal-page{margin-top:3mm;padding:5mm 5.5mm;border:.3mm solid #d5dce3}
+.decl-legal-page h2{margin:0 0 2.5mm;color:#68727b;text-align:center;font:italic 16pt Georgia,'Times New Roman',serif}
+.decl-legal-page p{margin:0 0 2.5mm;color:#454b50;text-align:justify;font:8.2pt/1.34 Georgia,'Times New Roman',serif}
+.decl-materials-table{width:100%;margin:2mm 0 2.5mm;border-collapse:collapse;table-layout:fixed;font-size:7.8pt}
+.decl-materials-table th,.decl-materials-table td{height:6.2mm;padding:.6mm 1.5mm;border:.3mm solid #183b5b;overflow-wrap:anywhere}
+.decl-materials-table th{background:#f1f5f8;color:#183b5b;text-align:center;font-size:8pt}
+.decl-materials-table th:nth-child(1){width:24%}.decl-materials-table th:nth-child(2){width:65%}.decl-materials-table th:nth-child(3){width:11%;text-align:center}
+.decl-materials-table td:last-child{text-align:center}
+.decl-compat{margin:2mm 1.5mm}
+.decl-overflow-title{margin:2mm 0;color:#183b5b;font-size:11pt}
+.declaration-status{padding:9px 2px;color:#718096;font-size:11px}
+.declaration-preview-panel .preview-hint{margin-top:10px}
+@media(max-width:1100px){.declaration-editor-layout{grid-template-columns:minmax(0,1fr) minmax(320px,.82fr);gap:12px}.decl-material-edit-row{grid-template-columns:22px minmax(0,.8fr) minmax(0,1.2fr) 58px 28px}.decl-page{padding:8mm 9mm 11mm}}
+@media(max-width:820px){.declaration-editor-layout{grid-template-columns:1fr}.declaration-preview-panel{position:static;grid-row:1}.declaration-preview-viewport{max-height:70vh;min-height:400px}.decl-material-edit-row{grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 56px 28px}.decl-signature-upload{grid-template-columns:1fr}.decl-signature-preview{grid-column:auto}}
+@media print {
+  @page declarationPage { size:A4 portrait; margin:0; }
+  body.print-declaration-only *{visibility:hidden!important}
+  body.print-declaration-only #declaration-document,
+  body.print-declaration-only #declaration-document *{visibility:visible!important}
+  body.print-declaration-only #declaration-document{position:absolute!important;left:0!important;top:0!important;width:210mm!important;transform:none!important}
+  body.print-declaration-only .decl-preview-scale{width:210mm!important;height:auto!important;margin:0!important}
+  body.print-declaration-only .decl-preview-pages{position:static!important;width:210mm!important;transform:none!important}
+  body.print-declaration-only .decl-page{display:flex!important;width:210mm!important;height:297mm!important;min-height:297mm!important;margin:0!important;padding:9mm 12mm 12mm!important;box-shadow:none!important;overflow:hidden!important;break-after:page!important;page-break-after:always!important}
+  body.print-declaration-only .decl-page:last-child{break-after:auto!important;page-break-after:auto!important}
+  body.print-declaration-only .decl-section-title,body.print-declaration-only .decl-materials-table th{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+}
