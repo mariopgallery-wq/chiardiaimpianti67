@@ -110,7 +110,7 @@ function DeclarationPages({ data, total, scale = 1 }) {
       </article>
       <article className="decl-page">
         <PageHeader data={data} number={2} total={pageCount} />
-        <section className="decl-legal-page"><h2>LEGENDA</h2>{LEGEND.map((text, index) => <p key={index}>{index + 1})&nbsp; {text}</p>)}</section>
+        <section className="decl-legal-page"><h2>LEGENDA</h2>{LEGEND.map((text, index) => <p key={index}><span className="decl-legal-number">{index + 1})</span><span>{text}</span></p>)}</section>
         <PageFooter number={2} total={pageCount} />
       </article>
       <article className="decl-page">
