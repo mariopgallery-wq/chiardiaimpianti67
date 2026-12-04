@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './declaration.css';
+import './declaration-print.css';
 import { assertSafeImageFile, assertImageDimensions, assertFileSize, safeImageDataUrl, FILE_LIMITS } from './lib/security.js';
 
 const LOGO_URL = './logo-chiaradia.png';
@@ -233,11 +234,17 @@ export default function DeclarationWorkspace({ records = [], onChange, notify })
     onChange(records.filter(item => item.id !== record.id)); notify?.('Dichiarazione eliminata.');
   };
   const printDocument = () => {
+    const source = document.getElementById('declaration-document');
+    if (!source) { notify?.('Impossibile trovare il modello completo della dichiarazione da stampare.'); return; }
+    const printCopy = source.cloneNode(true);
+    printCopy.id = 'declaration-print-document';
+    printCopy.removeAttribute('style');
     const previousTitle = document.title;
     const safePart = value => String(value || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
     document.title = ['Dichiarazione di conformità', safePart(form.docNo), safePart(form.client), 'Chiaradia Impianti'].filter(Boolean).join(' - ');
     document.body.classList.add('print-declaration-only');
-    const restore = () => { document.title = previousTitle; document.body.classList.remove('print-declaration-only'); };
+    document.body.appendChild(printCopy);
+    const restore = () => { document.title = previousTitle; document.body.classList.remove('print-declaration-only'); printCopy.remove(); };
     window.addEventListener('afterprint', restore, { once: true });
     try { window.print(); } catch (error) { window.removeEventListener('afterprint', restore); restore(); notify?.(`Stampa non riuscita: ${error.message}`); }
   };
