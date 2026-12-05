@@ -239,6 +239,17 @@ export default function DeclarationWorkspace({ records = [], onChange, notify })
     const printCopy = source.cloneNode(true);
     printCopy.id = 'declaration-print-document';
     printCopy.removeAttribute('style');
+    printCopy.style.setProperty('color-scheme', 'light', 'important');
+    printCopy.style.setProperty('forced-color-adjust', 'none', 'important');
+    printCopy.querySelectorAll('.decl-fieldline > span').forEach(field => {
+      field.style.setProperty('background-color', '#fff', 'important');
+      field.style.setProperty('background-image', 'none', 'important');
+      field.style.setProperty('color', '#111', 'important');
+      field.style.setProperty('border-bottom', '.25mm solid #aeb9c4', 'important');
+      field.style.setProperty('print-color-adjust', 'exact', 'important');
+      field.style.setProperty('-webkit-print-color-adjust', 'exact', 'important');
+    });
+    printCopy.querySelector('.decl-page > .decl-fieldline')?.style.setProperty('align-items', 'flex-start', 'important');
     const previousTitle = document.title;
     const safePart = value => String(value || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
     document.title = ['Dichiarazione di conformità', safePart(form.docNo), safePart(form.client), 'Chiaradia Impianti'].filter(Boolean).join(' - ');
