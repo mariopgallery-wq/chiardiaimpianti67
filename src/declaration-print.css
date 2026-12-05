@@ -48,4 +48,17 @@
     break-after: auto !important;
     page-break-after: auto !important;
   }
+
+  /* Do not let print color conversion turn the transparent writing-line gradient black. */
+  body.print-declaration-only > #declaration-print-document .decl-fieldline > span {
+    background-color: #fff !important;
+    background-image: none !important;
+    color: #252d35 !important;
+    border-bottom: .25mm solid #aeb9c4 !important;
+  }
+
+  /* Align the first multiline plant description with its label. */
+  body.print-declaration-only > #declaration-print-document .decl-page:first-child > .decl-fieldline:first-of-type {
+    align-items: flex-start !important;
+  }
 }
