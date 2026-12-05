@@ -10,6 +10,6 @@
   "notes": "I fogli CSS di stampa, il markup React dei documenti, i gestori di stampa e il componente preventivo sono verificati con SHA-256. I controlli di sicurezza sono stati aggiunti ai flussi di importazione senza modificare il layout dei documenti.",
   "declaration_print_markup_sha256": "2ff646416bd883a75fae66ae64bd2bfeffc6360ff018a2d2aa593cc47c3dfc2d",
   "quote_print_handler_sha256": "510558f48c66bd1f25bd21d0a3b04886725840ed37a444f85e2daea8840306c3",
-  "declaration_print_handler_sha256": "d52708e376a131699e54af265d67008fb1123c1ea2cdc518fe9b6aae45cfc4fa",
+  "declaration_print_handler_sha256": "e960566d9e363dc010172af54791e193124e19e59d9578abf070c250172e19f9",
   "word_layout_parser_sha256": "531ba5c28da341e7c5c5c4b8cc78d5d1e45bc323609fc43200358042e15605c8"
 }
