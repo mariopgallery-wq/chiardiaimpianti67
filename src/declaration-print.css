@@ -20,6 +20,8 @@
     overflow: visible !important;
     transform: none !important;
     visibility: visible !important;
+    color-scheme: light !important;
+    forced-color-adjust: none !important;
   }
 
   body.print-declaration-only > #declaration-print-document,
@@ -50,11 +52,15 @@
   }
 
   /* Do not let print color conversion turn the transparent writing-line gradient black. */
-  body.print-declaration-only > #declaration-print-document .decl-fieldline > span {
+  body.print-declaration-only .decl-page .decl-fieldline > span {
     background-color: #fff !important;
     background-image: none !important;
-    color: #252d35 !important;
+    color: #111 !important;
     border-bottom: .25mm solid #aeb9c4 !important;
+    color-scheme: light !important;
+    forced-color-adjust: none !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
   }
 
   /* Align the first multiline plant description with its label. */
