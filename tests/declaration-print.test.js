@@ -1,64 +1,26 @@
-/* Print a detached copy of the complete declaration instead of the scaled editor preview.
-   This avoids Safari/iOS clipping the nested scroll viewport or suppressing its pages. */
-@media print {
-  @page declarationPage { size: A4 portrait; margin: 0; }
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 
-  body.print-declaration-only > #root {
-    display: none !important;
-  }
+const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 
-  body.print-declaration-only > #declaration-print-document {
-    display: block !important;
-    position: static !important;
-    box-sizing: border-box !important;
-    width: 210mm !important;
-    height: auto !important;
-    max-width: none !important;
-    min-width: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: visible !important;
-    transform: none !important;
-    visibility: visible !important;
-  }
+test('declaration printing sends the full unscaled preview to an isolated print root', async () => {
+  const component = await read('../src/DeclarationWorkspace.jsx');
+  const printStyles = await read('../src/declaration-print.css');
 
-  body.print-declaration-only > #declaration-print-document,
-  body.print-declaration-only > #declaration-print-document * {
-    visibility: visible !important;
-  }
-
-  body.print-declaration-only > #declaration-print-document .decl-page {
-    display: block !important;
-    position: relative !important;
-    box-sizing: border-box !important;
-    width: 210mm !important;
-    height: 297mm !important;
-    min-height: 297mm !important;
-    margin: 0 !important;
-    padding: 9mm 12mm 12mm !important;
-    overflow: hidden !important;
-    box-shadow: none !important;
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
-    break-after: page !important;
-    page-break-after: always !important;
-  }
-
-  body.print-declaration-only > #declaration-print-document .decl-page:last-child {
-    break-after: auto !important;
-    page-break-after: auto !important;
-  }
-
-  /* Do not let print color conversion turn the transparent writing-line gradient black. */
-  body.print-declaration-only > #declaration-print-document .decl-fieldline > span {
-    background-color: #fff !important;
-    background-image: none !important;
-    color: #252d35 !important;
-    border-bottom: .25mm solid #aeb9c4 !important;
-  }
-
-  /* Align the first multiline plant description with its label. */
-  body.print-declaration-only > #declaration-print-document .decl-page:first-child > .decl-fieldline:first-of-type {
-    align-items: flex-start !important;
-  }
-}
+  assert.match(component, /getElementById\('declaration-document'\)/);
+  assert.match(component, /source\.cloneNode\(true\)/);
+  assert.match(component, /printCopy\.id = 'declaration-print-document'/);
+  assert.match(component, /field\.style\.setProperty\('background-color', '#fff', 'important'\)/);
+  assert.match(component, /field\.style\.setProperty\('color', '#111', 'important'\)/);
+  assert.match(component, /printCopy\.style\.setProperty\('color-scheme', 'light', 'important'\)/);
+  assert.match(component, /printCopy\.querySelector\('\.decl-page > \.decl-fieldline'\).*align-items', 'flex-start'/);
+  assert.match(component, /document\.body\.appendChild\(printCopy\)/);
+  assert.match(component, /printCopy\.remove\(\)/);
+  assert.match(printStyles, /body\.print-declaration-only > #root\s*\{\s*display:\s*none/s);
+  assert.match(printStyles, /#declaration-print-document \.decl-page\s*\{[^}]*display:\s*block/s);
+  assert.match(printStyles, /break-after:\s*page/);
+  assert.match(printStyles, /\.decl-page:last-child\s*\{[^}]*break-after:\s*auto/s);
+  assert.match(printStyles, /\.decl-fieldline > span\s*\{[^}]*background-color:\s*#fff[^}]*background-image:\s*none/s);
+  assert.match(printStyles, /\.decl-page:first-child > \.decl-fieldline:first-of-type\s*\{[^}]*align-items:\s*flex-start/s);
+});
