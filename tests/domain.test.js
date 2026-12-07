@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-  CATEGORIES, DEFAULT_SETTINGS, DEFAULT_QUOTE_INTRO, defaultDb, normalizeDb, calcTotal,
-  quoteNumber, newDraft, escapeName, formatDate, money,
+  CATEGORIES, DEFAULT_SETTINGS, DEFAULT_QUOTE_INTRO, DEFAULT_QUOTE_CLOSING, PAYMENT_TERM_OPTIONS, defaultDb, normalizeDb, calcTotal,
+  quoteNumber, newDraft, escapeName, formatDate, money, quoteWorkSummary,
 } from '../src/lib/domain.js';
 
 test('default workspace contains all six sectors and company settings', () => {
@@ -25,6 +25,19 @@ test('new draft starts with an empty optional quantity field', () => {
   assert.match(draft.intro, /Si precisa quanto segue:\n- La valutazione è stata fatta/);
   assert.match(draft.intro, /sopralluogo effettuato con il committente/);
   assert.match(draft.intro, /elencati in lista\.\nIl preventivo include:/);
+});
+
+test('new quotes include editable standard closing notes and the three payment schedules', () => {
+  const draft = newDraft(defaultDb());
+  assert.equal(draft.closing, DEFAULT_QUOTE_CLOSING);
+  assert.equal(DEFAULT_QUOTE_CLOSING, "Installazione dell'impianto a regola d'arte.\nLa ditta installatrice si impegna a rilasciare a fine lavori e saldo di essi, la dichiarazione di conformità dell’impianto.");
+  assert.deepEqual(PAYMENT_TERM_OPTIONS.map(option => option.value), [
+    '50% a conferma lavoro\n50% a fine lavori',
+    '40% a conferma lavoro\n40% a fine lavori\n20% per il collaudo',
+    '70% a conferma lavoro\n30% a fine lavori',
+  ]);
+  assert.equal(normalizeDb({ quotes: [{ id: 'existing', closing: draft.closing, payment: PAYMENT_TERM_OPTIONS[1].value }] }).quotes[0].closing, DEFAULT_QUOTE_CLOSING);
+  assert.equal(normalizeDb({ quotes: [{ id: 'existing', closing: draft.closing, payment: PAYMENT_TERM_OPTIONS[1].value }] }).quotes[0].payment, PAYMENT_TERM_OPTIONS[1].value);
 });
 
 test('new quote inherits the configured VAT and payment terms', () => {
@@ -57,6 +70,22 @@ test('quote numbering is progressive without zero padding and resets by issue ye
   assert.equal(quoteNumber([{ number: 'P 01.26' }, { number: 'P35.26' }, { number: 'P 99.25' }], '2026-11-25'), 'P 36.26');
   assert.equal(quoteNumber([{ number: 'P 999.26' }, { number: 'P 100.25' }], '2026-11-25'), 'P 1000.26');
   assert.equal(quoteNumber([{ number: 'P 99.26' }], '2027-01-01'), 'P 1.27');
+});
+
+test('quote archive summaries identify HVAC configuration and summarize other work', () => {
+  assert.equal(quoteWorkSummary({
+    category: 'Climatizzazione',
+    lines: [{ desc: 'Fornitura e installazione di climatizzatore monosplit 12000 BTU inverter' }],
+  }), 'Monosplit · 12.000 BTU');
+  assert.equal(quoteWorkSummary({
+    category: 'Climatizzazione',
+    lines: [{ desc: 'Fornitura di impianto canalizzato 24000 dual' }],
+  }), 'Canalizzato · Dual · 24.000 BTU');
+  assert.equal(quoteWorkSummary({
+    category: 'Impianto elettrico',
+    lines: [{ desc: 'Fornitura e posa in opera di quadro elettrico generale e protezioni differenziali' }],
+  }), 'quadro elettrico generale e protezioni differenziali');
+  assert.equal(quoteWorkSummary({ category: 'Fotovoltaico' }), 'Lavorazione non specificata');
 });
 
 test('database normalization tolerates malformed or legacy records without losing valid data', () => {
