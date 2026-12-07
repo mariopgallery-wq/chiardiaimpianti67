@@ -193,11 +193,12 @@ test('deploy build emits an auto-updating service worker and registers it for th
   assert.match(main, /window\.location\.reload\(\)/);
 });
 
-test('new quote template does not prefill sample title, intro or payment examples', async () => {
+test('new quote template uses the editable standard intro without sample title or payment examples', async () => {
   const domain = await read('../src/lib/domain.js');
   const app = await read('../src/App.jsx');
   assert.match(domain, /title: ''/);
-  assert.match(domain, /subtitle: '', intro: ''/);
+  assert.match(domain, /subtitle: '', intro: DEFAULT_QUOTE_INTRO/);
+  assert.match(domain, /sopralluogo effettuato con il committente/);
   assert.match(domain, /payment: ''/);
   assert.doesNotMatch(app, /title: parsed\.title \|\| 'Preventivo per fornitura e posa in opera'/);
   assert.doesNotMatch(app, /payment: initial\.payment \|\| '70% a conferma lavoro/);
