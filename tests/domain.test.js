@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-  CATEGORIES, DEFAULT_SETTINGS, defaultDb, normalizeDb, calcTotal,
+  CATEGORIES, DEFAULT_SETTINGS, DEFAULT_QUOTE_INTRO, defaultDb, normalizeDb, calcTotal,
   quoteNumber, newDraft, escapeName, formatDate, money,
 } from '../src/lib/domain.js';
 
@@ -13,6 +13,7 @@ test('default workspace contains all six sectors and company settings', () => {
   assert.deepEqual(db.items, []);
   assert.deepEqual(db.clients, []);
   assert.deepEqual(db.quoteFolders, []);
+  assert.deepEqual(db.fgasDeclarations, []);
   assert.equal(db.settings.name, DEFAULT_SETTINGS.name);
   assert.equal(db.settings.defaultVat, 10);
 });
@@ -20,6 +21,10 @@ test('default workspace contains all six sectors and company settings', () => {
 test('new draft starts with an empty optional quantity field', () => {
   const draft = newDraft(defaultDb());
   assert.equal(draft.lines[0].quantity, '');
+  assert.equal(draft.intro, DEFAULT_QUOTE_INTRO);
+  assert.match(draft.intro, /Si precisa quanto segue:\n- La valutazione è stata fatta/);
+  assert.match(draft.intro, /sopralluogo effettuato con il committente/);
+  assert.match(draft.intro, /elencati in lista\.\nIl preventivo include:/);
 });
 
 test('new quote inherits the configured VAT and payment terms', () => {
