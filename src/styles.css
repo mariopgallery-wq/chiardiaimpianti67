@@ -822,3 +822,5 @@ img { max-width:100%; }
 .declaration-empty{padding:42px 18px;text-align:center;color:var(--muted,#718096)}
 .declaration-empty strong{color:var(--text,#172033)}
 @media(max-width:760px){.declaration-card{align-items:flex-start;flex-wrap:wrap}.declaration-card-actions{width:100%;justify-content:flex-end}.declaration-card-main{flex-basis:calc(100% - 60px)}}
+
+.quote-summary-text{display:-webkit-box;max-width:310px;margin-top:3px;overflow:hidden;color:#77849a;font-size:10px;font-weight:500;line-height:1.35;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
