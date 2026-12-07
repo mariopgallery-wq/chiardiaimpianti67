@@ -243,9 +243,8 @@ export default function DeclarationWorkspace({ records = [], onChange, notify })
     printCopy.style.setProperty('forced-color-adjust', 'none', 'important');
     printCopy.querySelectorAll('.decl-fieldline > span').forEach(field => {
       field.style.setProperty('background-color', '#fff', 'important');
-      field.style.setProperty('background-image', 'none', 'important');
+      field.style.setProperty('background-image', 'repeating-linear-gradient(to bottom, #fff 0, #fff calc(4mm - .25mm), #aeb9c4 calc(4mm - .25mm), #aeb9c4 4mm)', 'important');
       field.style.setProperty('color', '#111', 'important');
-      field.style.setProperty('border-bottom', '.25mm solid #aeb9c4', 'important');
       field.style.setProperty('print-color-adjust', 'exact', 'important');
       field.style.setProperty('-webkit-print-color-adjust', 'exact', 'important');
     });
