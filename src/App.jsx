@@ -3,7 +3,7 @@ import { Activity, AirVent, ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Clipboa
 import { supabase } from './lib/supabase.js';
 import { extractDocumentText } from './features/quotes/documentImport.js';
 import { withTimeout } from './lib/async.js';
-import { CATEGORIES, DEFAULT_SETTINGS, defaultDb, normalizeDb, calcTotal, money, formatDate, todayISO, quoteNumber, newDraft, escapeName } from './lib/domain.js';
+import { CATEGORIES, DEFAULT_SETTINGS, PAYMENT_TERM_OPTIONS, defaultDb, normalizeDb, calcTotal, money, formatDate, todayISO, quoteNumber, newDraft, escapeName } from './lib/domain.js';
 import { parseQuoteText } from './lib/importQuote.js';
 import { createQuotePdf } from './lib/shareQuotePdf.js';
 import { parsePastedWorkLines } from './lib/pasteWorkLines.js';
@@ -110,7 +110,7 @@ export default function App() {
   const shareQuote = async (quote) => {
     if (!quote) return;
     try {
-      const blob = createQuotePdf(quote, db.settings);
+      const blob = await createQuotePdf(quote, db.settings);
       const base = buildQuotePdfBasename(quote).replace(/[^a-z0-9._ -]/gi, '_');
       const file = new File([blob], `${base}.pdf`, { type: 'application/pdf' });
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
@@ -861,7 +861,7 @@ export default function App() {
             <div className="edit-panel">
               <section className="surface form-card"><div className="form-card-heading"><span className="form-step">01</span><div><h2>Dati del documento</h2><p>Numero, settore, data e condizioni</p></div></div>
                 <div className="form-grid form-grid-three"><div className="field"><label htmlFor="q-number">Numero preventivo</label><input id="q-number" value={draft.number} onChange={e => updateDraft('number', e.target.value)} placeholder="P 1.26" /></div><div className="field"><label htmlFor="q-date">Data</label><input id="q-date" type="date" value={draft.date} onChange={e => { const date = e.target.value; setDraft(previous => ({ ...previous, date, ...(previous.id ? {} : { number: quoteNumber(db.quotes, date) }) })); }} /></div><div className="field"><label htmlFor="q-status">Stato</label><select id="q-status" value={draft.status} onChange={e => updateDraft('status', e.target.value)}><option>Bozza</option><option>Inviato</option><option>Accettato</option><option>Rifiutato</option></select></div></div>
-                <div className="form-grid form-grid-two"><div className="field"><label htmlFor="q-category">Settore impiantistico</label><select id="q-category" value={draft.category} onChange={e => changeDraftCategory(e.target.value)}>{CATEGORIES.map(cat => <option key={cat}>{cat}</option>)}</select></div><div className="field"><label htmlFor="q-payment">Termini di pagamento</label><textarea id="q-payment" rows={2} value={draft.payment} onChange={e => updateDraft('payment', e.target.value)} placeholder="70% a conferma lavoro\n30% a completamento" /></div></div>
+                <div className="form-grid form-grid-two"><div className="field"><label htmlFor="q-category">Settore impiantistico</label><select id="q-category" value={draft.category} onChange={e => changeDraftCategory(e.target.value)}>{CATEGORIES.map(cat => <option key={cat}>{cat}</option>)}</select></div><div className="field"><label htmlFor="q-payment-mode">Termini di pagamento</label><select id="q-payment-mode" value={PAYMENT_TERM_OPTIONS.find(option => option.value === draft.payment)?.value || (draft.payment ? '__custom__' : '')} onChange={e => { if (e.target.value !== '__custom__') updateDraft('payment', e.target.value); }}><option value="">Seleziona una modalità</option>{PAYMENT_TERM_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}{draft.payment && !PAYMENT_TERM_OPTIONS.some(option => option.value === draft.payment) && <option value="__custom__">Personalizzato / importato</option>}</select><label htmlFor="q-payment">Testo dei termini (modificabile)</label><textarea id="q-payment" rows={2} value={draft.payment} onChange={e => updateDraft('payment', e.target.value)} placeholder="Seleziona una modalità oppure scrivi i termini" /></div></div>
                 <div className="field quote-folder-field"><label htmlFor="q-folder">Cartella archivio</label><select id="q-folder" value={draft.folderId || ''} onChange={e => updateDraft('folderId', e.target.value)}><option value="">Senza cartella</option>{db.quoteFolders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></div>
               </section>
               <section className="surface form-card"><div className="form-card-heading"><span className="form-step">02</span><div><h2>Dati del cliente</h2><p>Le informazioni saranno conservate nella rubrica</p></div></div>
