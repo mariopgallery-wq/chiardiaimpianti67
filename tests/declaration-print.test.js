@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 
-test('declaration printing sends the full unscaled preview to an isolated print root', async () => {
+test('electrical declaration prints its full unscaled preview in an isolated A4 root', async () => {
   const component = await read('../src/DeclarationWorkspace.jsx');
   const printStyles = await read('../src/declaration-print.css');
 
@@ -12,8 +12,8 @@ test('declaration printing sends the full unscaled preview to an isolated print 
   assert.match(component, /source\.cloneNode\(true\)/);
   assert.match(component, /printCopy\.id = 'declaration-print-document'/);
   assert.match(component, /field\.style\.setProperty\('background-color', '#fff', 'important'\)/);
+  assert.match(component, /field\.style\.setProperty\('background-image', 'repeating-linear-gradient\(to bottom, #fff 0, #fff calc\(4mm - \.25mm\), #aeb9c4 calc\(4mm - \.25mm\), #aeb9c4 4mm\)', 'important'\)/);
   assert.match(component, /field\.style\.setProperty\('color', '#111', 'important'\)/);
-  assert.match(component, /printCopy\.style\.setProperty\('color-scheme', 'light', 'important'\)/);
   assert.match(component, /printCopy\.querySelector\('\.decl-page > \.decl-fieldline'\).*align-items', 'flex-start'/);
   assert.match(component, /document\.body\.appendChild\(printCopy\)/);
   assert.match(component, /printCopy\.remove\(\)/);
@@ -21,6 +21,74 @@ test('declaration printing sends the full unscaled preview to an isolated print 
   assert.match(printStyles, /#declaration-print-document \.decl-page\s*\{[^}]*display:\s*block/s);
   assert.match(printStyles, /break-after:\s*page/);
   assert.match(printStyles, /\.decl-page:last-child\s*\{[^}]*break-after:\s*auto/s);
-  assert.match(printStyles, /\.decl-fieldline > span\s*\{[^}]*background-color:\s*#fff[^}]*background-image:\s*none/s);
+  assert.match(printStyles, /\.decl-fieldline > span\s*\{[^}]*background-color:\s*#fff[^}]*background-image:\s*repeating-linear-gradient\(to bottom, #fff 0, #fff calc\(4mm - \.25mm\), #aeb9c4 calc\(4mm - \.25mm\), #aeb9c4 4mm\)/s);
   assert.match(printStyles, /\.decl-page:first-child > \.decl-fieldline:first-of-type\s*\{[^}]*align-items:\s*flex-start/s);
+});
+
+test('F-Gas declaration prints the complete four-page document without the scaled editor', async () => {
+  const component = await read('../src/FgasWorkspace.jsx');
+  const printStyles = await read('../src/fgas.css');
+
+  assert.match(component, /getElementById\('fgas-document'\)/);
+  assert.match(component, /source\.cloneNode\(true\)/);
+  assert.match(component, /printCopy\.id = 'fgas-print-document'/);
+  assert.match(component, /document\.body\.appendChild\(printCopy\)/);
+  assert.match(component, /printCopy\.remove\(\)/);
+  assert.match(component, /<FgasHeader data=\{data\} page=\{1\} total=\{4\}/);
+  assert.match(component, /<FgasHeader data=\{data\} page=\{3\} total=\{4\}/);
+  assert.match(component, /height:\s*\(1123 \* 4 \+ 42\) \* scale/);
+  assert.match(component, /<article className="fgas-page fgas-appendix-page">/);
+  assert.match(component, /<article className="fgas-page fgas-legal-page">/);
+  assert.match(component, /<article className="fgas-page fgas-plan-page">/);
+  assert.match(printStyles, /body\.print-fgas-only>#root\s*\{\s*display:none/s);
+  assert.match(printStyles, /#fgas-print-document \.fgas-page\s*\{[^}]*break-after:page/s);
+  assert.match(printStyles, /\.fgas-page:last-child\s*\{[^}]*break-after:auto/s);
+});
+
+test('new F-Gas documents start without customer, installation, or sample plan data', async () => {
+  const component = await read('../src/FgasWorkspace.jsx');
+
+  assert.match(component, /docNo: '', issueDate: '', client: '', taxId: '', address: '', owner: '', ownerTaxId: '',/);
+  assert.match(component, /cadastral: '', building: '', plant: '', intervention: '', otherIntervention: '',/);
+  assert.match(component, /materials: '', planImage: '', planName: '', planWidth: 0, planHeight: 0,/);
+  assert.doesNotMatch(component, /Mirenghi|MRNFRZ|Via de Rossi|P\.LLA 128|SUB\. 9/);
+});
+
+test('F-Gas plans support PDF last-page import, red drawing tools, and unit markers', async () => {
+  const component = await read('../src/FgasWorkspace.jsx');
+
+  assert.match(component, /const pageNumber = pdf\.numPages/);
+  assert.match(component, /onPointerDown=\{onStart\}/);
+  assert.match(component, /onPointerMove=\{onMove\}/);
+  assert.match(component, /tool === 'line' \? 'selected' : ''/);
+  assert.match(component, /tool === 'dashed' \? 'selected' : ''/);
+  assert.match(component, /tool === 'indoor' \? 'selected' : ''/);
+  assert.match(component, /tool === 'outdoor' \? 'selected' : ''/);
+  assert.match(component, /strokeDasharray=\{(?:stroke|drawing)\.dashed/);
+});
+
+test('F-Gas declarations persist separately and sanitize embedded plan images and annotations', async () => {
+  const app = await read('../src/App.jsx');
+  const domain = await read('../src/lib/domain.js');
+
+  assert.match(app, /view === 'fgas' && <FgasWorkspace records=\{db\.fgasDeclarations \|\| \[\]\}/);
+  assert.match(app, /updateDb\(previous => \(\{ \.\.\.previous, fgasDeclarations \}\)\)/);
+  assert.match(domain, /fgasDeclarations: \[\]/);
+  assert.match(domain, /planImage: safeImageDataUrl\(source\.planImage, FILE_LIMITS\.storedImageBytes\)/);
+  assert.match(domain, /const strokes = Array\.isArray\(source\.strokes\)/);
+  assert.match(domain, /const markers = Array\.isArray\(source\.markers\)/);
+});
+
+test('mobile users can open a scrollable drawer with every workspace section', async () => {
+  const app = await read('../src/App.jsx');
+  const styles = await read('../src/styles.css');
+
+  assert.match(app, /onClick=\{openMobileMenu\}[^>]*aria-controls="mobile-navigation"/);
+  assert.match(app, /id="mobile-navigation"[^>]*role="dialog" aria-modal="true"/);
+  assert.match(app, /<nav className="mobile-menu-nav"[^>]*>\{menu\.map/);
+  assert.match(app, /id: 'fgas', label: 'Dichiarazioni F-Gas'/);
+  assert.match(app, /<Menu size=\{19\} \/><span>Menu<\/span>/);
+  assert.match(app, /event\.key === 'Escape'/);
+  assert.match(styles, /\.mobile-menu-button\{display:inline-flex!important/);
+  assert.match(styles, /\.mobile-menu-nav\{[^}]*overflow-y:auto/s);
 });
