@@ -160,6 +160,74 @@ export function quoteNumber(quotes = [], date = todayISO()) {
   return `P ${highest + 1}.${year}`;
 }
 
+const GENERIC_QUOTE_TITLES = new Set([
+  'preventivo', 'lavorazioni previste', 'lavori da eseguire',
+  'preventivo per fornitura e posa in opera', 'preventivo per fornitura e posa in opera di',
+]);
+
+function quoteSummarySources(quote = {}) {
+  const rows = value => Array.isArray(value) ? value.map(row => row?.desc) : [];
+  return [quote.subtitle, quote.title, ...rows(quote.lines), ...rows(quote.extraLines)]
+    .map(value => String(value || '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(value => value && !GENERIC_QUOTE_TITLES.has(value.toLowerCase()));
+}
+
+function normalizedCapacity(raw) {
+  const numeric = Number(String(raw).replace(/\./g, '').replace(',', '.'));
+  return Number.isFinite(numeric) ? new Intl.NumberFormat('it-IT', { maximumFractionDigits: 1 }).format(numeric) : String(raw);
+}
+
+function hvacQuoteSummary(sources, category) {
+  const fullText = sources.join(' ');
+  const isHvac = /climatizz|condizion|monosplit|multi\s?split|canalizzat|dual|trial|quadrisplit|\bsplit\b|\bbtu\b|pompa di calore/i.test(fullText) || category === 'Climatizzazione';
+  if (!isHvac) return '';
+
+  const typedSource = sources.find(value => /monosplit|multi\s?split|canalizz|dual|trial|quadrisplit|\bsplit\b/i.test(value)) || fullText;
+  const lower = typedSource.toLowerCase();
+  let system = '';
+  if (/canalizzat/.test(lower)) system = 'Canalizzato';
+  else if (/mono\s?split/.test(lower)) system = 'Monosplit';
+  else if (/quadri\s?split/.test(lower)) system = 'Quadrisplit';
+  else if (/multi\s?split/.test(lower)) system = 'Multisplit';
+  else if (/trial(?:\s?split)?/.test(lower)) system = 'Trial split';
+  else if (/dual(?:\s?split)?/.test(lower)) system = 'Dual';
+  else if (/\bsplit\b/.test(lower)) system = 'Split';
+  else if (/pompa di calore/i.test(lower)) system = 'Pompa di calore';
+  else system = 'Climatizzazione';
+
+  const dualVariant = /\bdual\b/i.test(lower) && system !== 'Dual';
+  const capacityMatch = fullText.match(/\b(\d{1,2}(?:[.,]\d{3})|\d{4,5})\s*(BTU(?:\s*\/?\s*H)?)\b/i);
+  const kwMatch = fullText.match(/\b(\d{1,2}(?:[.,]\d+)?)\s*kW\b/i);
+  const implicitBtuMatch = !capacityMatch && /(?:monosplit|multi\s?split|canalizzat|dual|trial|quadrisplit|\bsplit\b)/i.test(fullText)
+    ? [...fullText.matchAll(/\b(\d{4,5})\b/g)].find(match => Number(match[1]) >= 7000 && Number(match[1]) <= 60000)
+    : null;
+  const capacity = capacityMatch
+    ? `${normalizedCapacity(capacityMatch[1])} BTU`
+    : kwMatch
+      ? `${normalizedCapacity(kwMatch[1])} kW`
+      : implicitBtuMatch
+        ? `${normalizedCapacity(implicitBtuMatch[1])} BTU`
+        : '';
+
+  return [system, dualVariant ? 'Dual' : '', capacity].filter(Boolean).join(' · ');
+}
+
+export function quoteWorkSummary(quote = {}) {
+  const sources = quoteSummarySources(quote);
+  const hvac = hvacQuoteSummary(sources, quote.category);
+  if (hvac) return hvac;
+
+  const description = sources[0]
+    ?.replace(/^(?:[-•▪▫◦‣∙·*■□✓✔☑]+\s*)+/, '')
+    .replace(/^(?:fornitura(?:\s+e\s+(?:posa|installazione))?(?:\s+in\s+opera)?|posa(?:\s+in\s+opera)?|installazione|realizzazione|esecuzione|intervento|lavori)(?:\s+(?:in\s+opera|di|del|della|dell['’]impianto|dell’impianto))?\s+/i, '')
+    .trim();
+  const summary = description || sources[0] || 'Lavorazione non specificata';
+  const limit = 104;
+  if (summary.length <= limit) return summary;
+  const shortened = summary.slice(0, limit - 1).replace(/\s+\S*$/, '').trim();
+  return `${shortened || summary.slice(0, limit - 1)}…`;
+}
+
 export function newDraft(db = defaultDb()) {
   const settings = db?.settings || DEFAULT_SETTINGS;
   const date = todayISO();
