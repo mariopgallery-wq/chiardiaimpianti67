@@ -51,12 +51,11 @@
     page-break-after: auto !important;
   }
 
-  /* Do not let print color conversion turn the transparent writing-line gradient black. */
+  /* Use an opaque writing-line gradient so it stays visible without printing black bands. */
   body.print-declaration-only .decl-page .decl-fieldline > span {
     background-color: #fff !important;
-    background-image: none !important;
+    background-image: repeating-linear-gradient(to bottom, #fff 0, #fff calc(4mm - .25mm), #aeb9c4 calc(4mm - .25mm), #aeb9c4 4mm) !important;
     color: #111 !important;
-    border-bottom: .25mm solid #aeb9c4 !important;
     color-scheme: light !important;
     forced-color-adjust: none !important;
     print-color-adjust: exact !important;
