@@ -30,6 +30,17 @@ export const DEFAULT_QUOTE_INTRO = [
   'Il preventivo include:',
 ].join('\n');
 
+export const PAYMENT_TERM_OPTIONS = [
+  { value: '50% a conferma lavoro\n50% a fine lavori', label: '50% a conferma lavoro e 50% a fine lavori' },
+  { value: '40% a conferma lavoro\n40% a fine lavori\n20% per il collaudo', label: '40% a conferma lavoro, 40% a fine lavori e 20% per il collaudo' },
+  { value: '70% a conferma lavoro\n30% a fine lavori', label: '70% a conferma lavoro e 30% a fine lavori' },
+];
+
+export const DEFAULT_QUOTE_CLOSING = [
+  "Installazione dell'impianto a regola d'arte.",
+  'La ditta installatrice si impegna a rilasciare a fine lavori e saldo di essi, la dichiarazione di conformità dell’impianto.',
+].join('\n');
+
 export function defaultDb() {
   return { quotes: [], items: [], clients: [], trash: [], quoteFolders: [], declarations: [], fgasDeclarations: [], settings: { ...DEFAULT_SETTINGS, categoryTemplates: {} } };
 }
@@ -160,7 +171,7 @@ export function newDraft(db = defaultDb()) {
     subtitle: '', intro: DEFAULT_QUOTE_INTRO, extraIntro: '',
     lines: [{ id: `l${Date.now()}`, desc: '', quantity: '', internalPrice: null, showPrice: false }],
     extraLines: [],
-    closing: '', net: 0, vatRate: Number(settings.defaultVat ?? DEFAULT_SETTINGS.defaultVat),
+    closing: DEFAULT_QUOTE_CLOSING, net: 0, vatRate: Number(settings.defaultVat ?? DEFAULT_SETTINGS.defaultVat),
   };
 }
 
