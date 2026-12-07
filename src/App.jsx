@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AirVent, ArrowLeft, ArrowRight, BadgeCheck, BookOpen, ClipboardPaste, Building2, Check, CheckCircle2, CircleHelp, Cloud, Folder, FolderOpen, FolderPlus, CloudOff, Copy, FilePlus2, FileText, Filter, Home, LogOut, MoreHorizontal, Pencil, Plus, Printer, RefreshCw, Search, Settings, Share2, ShieldCheck, Trash2, UserRound, Users, Wrench, X, Zap, Eye, EyeOff, History, ChevronDown } from 'lucide-react';
+import { Activity, AirVent, ArrowLeft, ArrowRight, BadgeCheck, BookOpen, ClipboardPaste, Building2, Check, CheckCircle2, CircleHelp, Cloud, Folder, FolderOpen, FolderPlus, CloudOff, Copy, FilePlus2, FileText, Filter, Home, LogOut, Menu, MoreHorizontal, Pencil, Plus, Printer, RefreshCw, Search, Settings, Share2, ShieldCheck, Snowflake, Trash2, UserRound, Users, Wrench, X, Zap, Eye, EyeOff, History, ChevronDown } from 'lucide-react';
 import { supabase } from './lib/supabase.js';
 import { extractDocumentText } from './features/quotes/documentImport.js';
 import { withTimeout } from './lib/async.js';
@@ -9,6 +9,7 @@ import { createQuotePdf } from './lib/shareQuotePdf.js';
 import { parsePastedWorkLines } from './lib/pasteWorkLines.js';
 import { assertFileSize, FILE_LIMITS } from './lib/security.js';
 import DeclarationWorkspace from './DeclarationWorkspace.jsx';
+import FgasWorkspace from './FgasWorkspace.jsx';
 import Brand from './components/common/Brand.jsx';
 import EmptyState from './components/common/EmptyState.jsx';
 import { AuthScreen, PasswordRecoveryScreen, DatabaseUnavailable } from './features/auth/AuthScreens.jsx';
@@ -55,6 +56,9 @@ export default function App() {
   const [editingClient, setEditingClient] = useState(null);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
+  const mobileMenuPanelRef = useRef(null);
+  const mobileMenuCloseRef = useRef(null);
+  const mobileMenuOpenerRef = useRef(null);
   const cloudTimer = useRef(null);
   const toastTimer = useRef(null);
   const savingRef = useRef(false);
@@ -69,6 +73,39 @@ export default function App() {
   useEffect(() => {
     if (view !== 'editor') setRevisionHistoryOpen(false);
   }, [view]);
+
+  useEffect(() => {
+    if (!showMobileMenu) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    mobileMenuCloseRef.current?.focus();
+    const handleMenuKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setShowMobileMenu(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const focusable = [...(mobileMenuPanelRef.current?.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || [])];
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', handleMenuKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleMenuKeyDown);
+      mobileMenuOpenerRef.current?.focus();
+      mobileMenuOpenerRef.current = null;
+    };
+  }, [showMobileMenu]);
 
   const shareQuote = async (quote) => {
     if (!quote) return;
@@ -725,6 +762,7 @@ export default function App() {
     { id: 'editor', label: draft ? 'Riprendi preventivo' : 'Nuovo preventivo', icon: FilePlus2, action: createQuote },
     { id: 'history', label: 'Archivio preventivi', icon: FileText },
     { id: 'declarations', label: 'Dichiarazioni di conformità', icon: ShieldCheck },
+    { id: 'fgas', label: 'Dichiarazioni F-Gas', icon: Snowflake },
     { id: 'clients', label: 'Clienti', icon: Users },
     { id: 'catalog', label: 'Catalogo lavori', icon: BookOpen },
     { id: 'settings', label: 'Impostazioni', icon: Settings },
@@ -733,7 +771,12 @@ export default function App() {
     // La navigazione normale non elimina la bozza: per annullarla serve il tasto dedicato.
     setView(id); setShowMobileMenu(false);
   };
-  const pageTitle = ({ home: 'Panoramica', editor: draft?.id ? 'Modifica preventivo' : 'Nuovo preventivo', history: 'Archivio preventivi', declarations: 'Dichiarazioni di conformità', clients: 'Anagrafica clienti', catalog: 'Catalogo lavori', settings: 'Impostazioni' })[view] || 'Panoramica';
+  const openMobileMenu = (event) => {
+    mobileMenuOpenerRef.current = event.currentTarget;
+    setShowMobileMenu(true);
+  };
+  const isMobileMenuView = ['declarations', 'fgas', 'catalog', 'settings'].includes(view);
+  const pageTitle = ({ home: 'Panoramica', editor: draft?.id ? 'Modifica preventivo' : 'Nuovo preventivo', history: 'Archivio preventivi', declarations: 'Dichiarazioni di conformità', fgas: 'Dichiarazioni F-Gas', clients: 'Anagrafica clienti', catalog: 'Catalogo lavori', settings: 'Impostazioni' })[view] || 'Panoramica';
 
   return <div className="app-shell">
     <aside className="sidebar">
@@ -751,7 +794,7 @@ export default function App() {
 
     <div className="main-column">
       <header className="app-header">
-        <div className="header-mobile-brand"><button className="icon-button mobile-menu-button" onClick={() => setShowMobileMenu(!showMobileMenu)} aria-label="Apri menu"><MoreHorizontal size={20} /></button><Brand compact /></div>
+        <div className="header-mobile-brand"><button ref={mobileMenuOpenerRef} type="button" className="icon-button mobile-menu-button" onClick={openMobileMenu} aria-label="Apri menu di navigazione" aria-controls="mobile-navigation" aria-expanded={showMobileMenu}><Menu size={20} /></button><Brand compact /></div>
         <div className="breadcrumb"><span>Chiaradia Impianti</span><span className="breadcrumb-slash">/</span><strong>{pageTitle}</strong></div>
         <div className="header-actions">
           <div className={`cloud-indicator ${syncState === 'error' ? 'cloud-error' : syncState === 'synced' ? 'cloud-good' : ''}`} title={syncMessage || 'Stato sincronizzazione'}>
@@ -762,7 +805,7 @@ export default function App() {
         </div>
       </header>
 
-      {showMobileMenu && <div className="mobile-menu-overlay" onClick={() => setShowMobileMenu(false)}><div className="mobile-menu-panel" onClick={e => e.stopPropagation()}><div className="mobile-menu-head"><Brand compact /><button className="icon-button" onClick={() => setShowMobileMenu(false)}><X size={19} /></button></div>{menu.map(item => <button key={item.id} className={`nav-item ${view === item.id ? 'active' : ''}`} onClick={() => item.action ? item.action() : setPage(item.id)}><item.icon size={18} /><span>{item.label}</span></button>)}<button className="nav-item logout-nav" onClick={doLogout}><LogOut size={18} /><span>Esci dall’account</span></button></div></div>}
+      {showMobileMenu && <div className="mobile-menu-overlay" onClick={() => setShowMobileMenu(false)}><aside id="mobile-navigation" ref={mobileMenuPanelRef} className="mobile-menu-panel" role="dialog" aria-modal="true" aria-label="Menu di navigazione" onClick={event => event.stopPropagation()}><div className="mobile-menu-head"><Brand compact /><button ref={mobileMenuCloseRef} type="button" className="icon-button" onClick={() => setShowMobileMenu(false)} aria-label="Chiudi menu"><X size={19} /></button></div><nav className="mobile-menu-nav" aria-label="Sezioni dell’app">{menu.map(item => <button key={item.id} type="button" className={`nav-item ${view === item.id ? 'active' : ''}`} aria-current={view === item.id ? 'page' : undefined} onClick={() => item.action ? item.action() : setPage(item.id)}><item.icon size={19} /><span>{item.label}</span>{item.id === 'history' && db.quotes.length > 0 && <small>{db.quotes.length}</small>}{item.id === 'declarations' && (db.declarations || []).length > 0 && <small>{db.declarations.length}</small>}{item.id === 'fgas' && (db.fgasDeclarations || []).length > 0 && <small>{db.fgasDeclarations.length}</small>}</button>)}</nav><div className="mobile-menu-bottom"><div className={`sidebar-sync ${syncState === 'synced' ? 'is-good' : syncState === 'error' ? 'is-error' : ''}`} role="status"><span className="sync-dot" />{syncState === 'synced' ? 'Cloud sincronizzato' : syncState === 'error' ? 'Sincronizzazione da verificare' : syncState === 'saving' || syncState === 'loading' ? 'Sincronizzazione…' : 'Cloud in attesa'}</div><div className="sidebar-user"><div className="avatar"><UserRound size={18} /></div><div className="sidebar-user-copy"><strong>Il tuo account</strong><span title={user.email}>{user.email}</span></div></div><button type="button" className="nav-item logout-nav" onClick={() => { setShowMobileMenu(false); doLogout(); }}><LogOut size={18} /><span>Esci dall’account</span></button></div></aside></div>}
 
       <main className={`page-content page-${view}`}>
         {draft && view !== 'editor' && <div className="draft-resume-banner" role="status">
@@ -772,6 +815,7 @@ export default function App() {
         {syncState === 'error' && <div className="sync-warning"><div className="sync-warning-icon"><CloudOff size={18} /></div><div className="sync-warning-copy"><strong>Salvataggio cloud da verificare</strong><p>{syncMessage}</p></div><button className="button button-small" onClick={retrySync}><RefreshCw size={15} /> Riprova</button></div>}
 
         {view === 'declarations' && <DeclarationWorkspace records={db.declarations || []} onChange={(declarations) => updateDb(previous => ({ ...previous, declarations }))} notify={notify} />}
+        {view === 'fgas' && <FgasWorkspace records={db.fgasDeclarations || []} onChange={(fgasDeclarations) => updateDb(previous => ({ ...previous, fgasDeclarations }))} notify={notify} />}
         {view === 'home' && <>
           <div className="page-heading"><div><div className="eyebrow">IL TUO UFFICIO DIGITALE</div><h1>Buongiorno, Chiaradia <span className="heading-wave">✦</span></h1><p>Gestisci preventivi, clienti e descrizioni dei lavori da un unico spazio.</p></div><button className="button button-primary" onClick={createQuote}><Plus size={17} /> Crea preventivo</button></div>
           <div className="stats-grid">
@@ -834,7 +878,7 @@ export default function App() {
               <section className="surface form-card"><div className="form-card-heading"><span className="form-step">03</span><div><h2>Descrizione dei lavori</h2><p>Inserisci le attività incluse nel preventivo; i prezzi importati sono facoltativi</p></div></div>
                 <div className="field"><label htmlFor="q-title">Titolo della fornitura / del lavoro</label><textarea id="q-title" rows={2} value={draft.title} onChange={e => updateDraft('title', e.target.value)} placeholder="Preventivo per fornitura e posa in opera di…" /></div>
                 <div className="field"><label htmlFor="q-subtitle">Modello, quantità o specifica (facoltativo)</label><input id="q-subtitle" value={draft.subtitle} onChange={e => updateDraft('subtitle', e.target.value)} placeholder="Es. climatizzatore mono split Hisense Console 18000 BTU A++" /></div>
-                <div className="field"><label htmlFor="q-intro">Testo introduttivo (facoltativo)</label><textarea id="q-intro" rows={4} maxLength={4000} value={draft.intro} onChange={e => updateDraft('intro', e.target.value)} placeholder="Si precisa quanto segue…" /></div>
+                <div className="field"><label htmlFor="q-intro">Testo introduttivo</label><textarea id="q-intro" rows={6} maxLength={4000} value={draft.intro} onChange={e => updateDraft('intro', e.target.value)} placeholder="Si precisa quanto segue…" /></div>
                 <div className="line-items-heading"><div><strong>Attività incluse</strong><span>{draft.lines.filter(line => String(line.desc || '').trim()).length} voci compilate · tieni premuto il numero per trascinare; Alt + ↑ / ↓ per spostare</span></div><div className="inline-actions"><button type="button" className="button button-secondary button-small" onClick={() => { setPasteWorkOpen(true); setPasteWorkPreview([]); }}><ClipboardPaste size={14}/> Incolla elenco</button><button className="button button-secondary button-small" onClick={addLine}><Plus size={15} /> Aggiungi voce</button></div></div>
                 <div className="description-lines">{draft.lines.map((line, index) => { const options = editorCatalogItems; return <div className={`description-line${draggingLineId === line.id ? ' is-dragging' : ''}`} data-line-id={line.id} key={line.id}><button type="button" className="description-bullet description-drag-handle" aria-label={`Trascina la voce ${index + 1}`} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title="Tieni premuto il numero per trascinare; Alt + freccia su/giù per spostare" onPointerDown={e => startLineDrag(e, line.id)} onPointerMove={moveLineDrag} onPointerUp={finishLineDrag} onPointerCancel={finishLineDrag} onLostPointerCapture={finishLineDrag} onKeyDown={e => { if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); moveLineByKeyboard(line.id, -1); } else if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); moveLineByKeyboard(line.id, 1); } }} onContextMenu={e => { if (lineDragRef.current?.active) e.preventDefault(); }}>{index + 1}</button><div className="line-input-wrap"><textarea aria-label={`Descrizione lavoro ${index + 1}`} rows={2} list={`suggestions-${line.id}`} value={line.desc} onChange={e => updateLine(line.id, e.target.value)} placeholder="Descrivi una lavorazione o una fornitura…" /><datalist id={`suggestions-${line.id}`}>{options.map(item => <option value={item.desc} key={item.id} />)}</datalist><select className="insert-suggestion" aria-label="Inserisci una voce dal catalogo" value="" onChange={e => { if (e.target.value) updateLine(line.id, e.target.value); }}><option value="">{options.length > 0 ? 'Inserisci dal catalogo…' : 'Catalogo vuoto — aggiungi voci nel catalogo lavori'}</option>{options.map(item => <option value={item.desc} key={item.id}>{item.desc}{item.cat ? ` · ${item.cat}` : ''}</option>)}</select></div><label className="line-quantity-editor">Q.tà<input type="text" inputMode="decimal" aria-label={`Quantità voce ${index + 1}`} value={line.quantity ?? ''} onChange={e=>setDraft(prev=>({...prev,lines:prev.lines.map(item=>item.id===line.id?{...item,quantity:e.target.value}:item)}))} placeholder="—" /></label><div className="import-editor-line-price"><label htmlFor={`internal-price-${line.id}`}>Prezzo €</label><div className="line-price-controls"><input id={`internal-price-${line.id}`} type="number" min="0" step="0.01" inputMode="decimal" value={line.internalPrice !== undefined ? (line.internalPrice ?? '') : (line.amount ?? '')} onChange={e=>setDraft(prev=>({...prev,lines:prev.lines.map(item=>item.id===line.id?{...item,internalPrice:e.target.value===''?null:Math.max(0,Number(e.target.value)||0)}:item)}))} /><button type="button" className={`icon-button line-price-visibility${line.showPrice === true ? ' is-visible' : ''}`} aria-label={line.showPrice === true ? `Nascondi il prezzo della voce ${index + 1} nella stampa` : `Mostra il prezzo della voce ${index + 1} nella stampa`} aria-pressed={line.showPrice === true} title={line.showPrice === true ? 'Prezzo visibile nella stampa: fai clic per nasconderlo' : 'Prezzo nascosto nella stampa: fai clic per mostrarlo'} onClick={()=>setDraft(prev=>({...prev,lines:prev.lines.map(item=>item.id===line.id?{...item,showPrice:item.showPrice!==true}:item)}))}>{line.showPrice === true ? <Eye size={16}/> : <EyeOff size={16}/>}</button></div><span className={`line-price-state${line.showPrice === true ? ' is-visible' : ''}`}>{line.showPrice === true ? 'Visibile in stampa' : 'Nascosto in stampa'}</span></div><button className="icon-button remove-line" onClick={() => removeLine(line.id)} title="Rimuovi voce" aria-label="Rimuovi voce"><X size={17} /></button></div>; })}</div>
                 <div className="line-items-heading extra-line-items-heading"><div><strong>Modifiche e lavorazioni aggiuntive</strong><span>Attività non previste inizialmente, concordate o svolte durante i lavori · {(draft.extraLines || []).filter(line => String(line.desc || '').trim()).length} voci</span></div><button type="button" className="button button-secondary button-small" onClick={addExtraLine}><Plus size={15} /> Aggiungi voce aggiuntiva</button></div>
@@ -883,7 +927,7 @@ export default function App() {
     {pasteWorkOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPasteWorkOpen(false); }}><section className="surface import-modal paste-work-modal" role="dialog" aria-modal="true" aria-labelledby="paste-work-title"><div className="modal-heading"><div><span className="eyebrow">INSERIMENTO RAPIDO</span><h2 id="paste-work-title">Incolla elenco di lavorazioni</h2><p>Incolla il testo copiato da Note o da un vecchio preventivo. L'ordine viene mantenuto; prezzi e quantità non esplicite restano vuoti.</p></div><button className="icon-button" onClick={() => setPasteWorkOpen(false)} aria-label="Chiudi"><X size={20}/></button></div><div className="field"><label htmlFor="paste-work-source">Elenco copiato</label><textarea id="paste-work-source" rows={8} value={pasteWorkText} onChange={event => { setPasteWorkText(event.target.value); setPasteWorkPreview([]); }} placeholder={'1. Fornitura e posa di climatizzatore\n- Collegamento elettrico\nQ.tà 2: installazione split'} /></div><div className="modal-actions"><button className="button button-secondary" onClick={() => setPasteWorkPreview(parsePastedWorkLines(pasteWorkText).map((line,index)=>({...line,id:`paste-${Date.now()}-${index}`,selected:true})))} disabled={!pasteWorkText.trim()}>Analizza elenco</button></div>{pasteWorkPreview.length > 0 && <><div className="template-suggestion-heading"><strong>Anteprima modificabile</strong><span>{pasteWorkPreview.length} voci rilevate</span></div><div className="paste-work-preview">{pasteWorkPreview.map((line,index)=><div className="paste-work-row" key={line.id}><label><input type="checkbox" checked={line.selected} onChange={event=>setPasteWorkPreview(items=>items.map(item=>item.id===line.id?{...item,selected:event.target.checked}:item))}/><span>{index+1}</span></label><textarea rows={2} value={line.desc} onChange={event=>setPasteWorkPreview(items=>items.map(item=>item.id===line.id?{...item,desc:event.target.value}:item))}/><label className="import-line-quantity"><span>Q.tà</span><input value={line.quantity} onChange={event=>setPasteWorkPreview(items=>items.map(item=>item.id===line.id?{...item,quantity:event.target.value}:item))} placeholder="—"/></label></div>)}</div><div className="modal-actions"><button className="button button-secondary" onClick={()=>setPasteWorkOpen(false)}>Annulla</button><button className="button button-primary" onClick={insertPastedLines}><Check size={16}/> Inserisci voci selezionate</button></div></>}</section></div>}
     {quoteImport && <ImportQuoteModal initial={quoteImport} folders={db.quoteFolders} onClose={() => setQuoteImport(null)} onSave={saveImportedQuote} />}
     {editingClient && <ClientEditModal client={editingClient} onClose={() => setEditingClient(null)} onSave={(client) => saveClient(client, editingClient.originalName)} />}
-    <nav className="mobile-bottom-nav" aria-label="Navigazione rapida"><button className={view === 'home' ? 'active' : ''} onClick={() => setPage('home')}><Home size={19} /><span>Home</span></button><button className={view === 'history' ? 'active' : ''} onClick={() => setPage('history')}><FileText size={19} /><span>Archivio</span></button><button className="mobile-create" onClick={createQuote}><Plus size={24} /><span>Nuovo</span></button><button className={view === 'clients' ? 'active' : ''} onClick={() => setPage('clients')}><Users size={19} /><span>Clienti</span></button><button className={view === 'settings' ? 'active' : ''} onClick={() => setPage('settings')}><Settings size={19} /><span>Altro</span></button></nav>
+    <nav className="mobile-bottom-nav" aria-label="Navigazione rapida"><button type="button" className={view === 'home' ? 'active' : ''} onClick={() => setPage('home')}><Home size={19} /><span>Home</span></button><button type="button" className={view === 'history' ? 'active' : ''} onClick={() => setPage('history')}><FileText size={19} /><span>Archivio</span></button><button type="button" className={`mobile-create ${view === 'editor' ? 'active' : ''}`} onClick={createQuote}><Plus size={24} /><span>Nuovo</span></button><button type="button" className={view === 'clients' ? 'active' : ''} onClick={() => setPage('clients')}><Users size={19} /><span>Clienti</span></button><button type="button" className={showMobileMenu || isMobileMenuView ? 'active' : ''} onClick={openMobileMenu} aria-label="Apri menu di navigazione" aria-controls="mobile-navigation" aria-expanded={showMobileMenu}><Menu size={19} /><span>Menu</span></button></nav>
     {toast && <div className="toast-notification" role="status"><CheckCircle2 size={18} /><span>{toast}</span><button className="icon-button" onClick={() => setToast('')} aria-label="Chiudi messaggio"><X size={15} /></button></div>}
   </div>;
 }
