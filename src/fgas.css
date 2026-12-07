@@ -36,8 +36,8 @@
 .fgas-title-box h2{margin:1mm 0 1.4mm;font-size:8.7pt;line-height:1.15}
 .fgas-title-box p{margin:0 0 .7mm;color:#536271;font-size:6.4pt}
 .fgas-title-box small{color:#65717d;font-size:6.4pt;line-height:1.2}
-.fgas-title-box>strong{width:100%;margin-top:auto;padding-top:1mm;border-top:.25mm solid #d7dfe7;font-size:8.4pt}
-.fgas-page-index{position:absolute;right:2mm;bottom:1.5mm;color:#75818d;font-size:6pt}
+.fgas-title-box>strong{display:block;box-sizing:border-box;width:100%;margin-top:auto;padding:1.35mm 12mm .5mm 0;border-top:.25mm solid #d7dfe7;font-size:8.4pt;line-height:1.3}
+.fgas-page-index{position:absolute;top:1.2mm;right:2mm;bottom:auto;z-index:2;padding:0 1mm;background:#fff;color:#75818d;font-size:6pt;line-height:1.2}
 .fgas-section-title{margin:2.2mm 0 1.8mm;padding:1.3mm 2.4mm;border:.3mm solid #d5dce3;background:#f1f5f8;color:#183b5b;font-size:8pt;letter-spacing:.25pt}
 .fgas-body{margin:1.2mm 1.5mm;color:#252d35;line-height:1.28}
 .fgas-small{font-size:7.6pt;line-height:1.3}
