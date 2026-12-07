@@ -45,6 +45,14 @@ test('F-Gas declaration prints the complete four-page document without the scale
   assert.match(printStyles, /\.fgas-page:last-child\s*\{[^}]*break-after:auto/s);
 });
 
+test('F-Gas document number and date remain clear of the header border and page counter', async () => {
+  const printStyles = await read('../src/fgas.css');
+
+  assert.match(printStyles, /\.fgas-title-box>strong\s*\{[^}]*padding:1\.35mm 12mm \.5mm 0[^}]*border-top:[^}]*line-height:1\.3/s);
+  assert.match(printStyles, /\.fgas-page-index\s*\{[^}]*top:1\.2mm[^}]*bottom:auto[^}]*z-index:2[^}]*background:#fff/s);
+  assert.match(printStyles, /body\.print-fgas-only>#fgas-print-document\.fgas-page-header|\.fgas-page-header\s*\{[^}]*position:relative/s);
+});
+
 test('new F-Gas documents start without customer, installation, or sample plan data', async () => {
   const component = await read('../src/FgasWorkspace.jsx');
 
