@@ -23,8 +23,15 @@ export const DEFAULT_SETTINGS = {
   logoData: '',
 };
 
+export const DEFAULT_QUOTE_INTRO = [
+  'Si precisa quanto segue:',
+  '- La valutazione è stata fatta in base alla qualità e tipologia delle categorie dei lavori indicati verbalmente in sede',
+  'di sopralluogo effettuato con il committente ed elencati in lista.',
+  'Il preventivo include:',
+].join('\n');
+
 export function defaultDb() {
-  return { quotes: [], items: [], clients: [], trash: [], quoteFolders: [], declarations: [], settings: { ...DEFAULT_SETTINGS, categoryTemplates: {} } };
+  return { quotes: [], items: [], clients: [], trash: [], quoteFolders: [], declarations: [], fgasDeclarations: [], settings: { ...DEFAULT_SETTINGS, categoryTemplates: {} } };
 }
 
 export function todayISO() {
@@ -86,7 +93,47 @@ export function normalizeDb(value) {
     docNo: String(item.docNo || item.data.docNo || ''), issueDate: String(item.issueDate || item.data.issueDate || ''),
     createdAt: String(item.createdAt || ''), updatedAt: String(item.updatedAt || ''),
   })) : [];
-  return { quotes, items, clients, trash, quoteFolders, declarations, settings: { ...settings, defaultVat } };
+  const fgasDeclarations = Array.isArray(d.fgasDeclarations) ? d.fgasDeclarations
+    .filter(item => item && typeof item === 'object' && !Array.isArray(item) && item.data && typeof item.data === 'object')
+    .map((item, index) => {
+      const source = item.data;
+      const signatures = source.signatures && typeof source.signatures === 'object' && !Array.isArray(source.signatures) ? source.signatures : {};
+      const strokes = Array.isArray(source.strokes) ? source.strokes.slice(-100).map(stroke => ({
+        id: String(stroke?.id || ''),
+        dashed: stroke?.dashed === true,
+        points: Array.isArray(stroke?.points) ? stroke.points.slice(0, 1600).map(point => ({
+          x: Math.max(0, Math.min(1, Number(point?.x) || 0)),
+          y: Math.max(0, Math.min(1, Number(point?.y) || 0)),
+        })) : [],
+      })).filter(stroke => stroke.points.length > 1) : [];
+      const markers = Array.isArray(source.markers) ? source.markers.slice(-100).map(marker => ({
+        id: String(marker?.id || ''),
+        kind: marker?.kind === 'outdoor' ? 'outdoor' : 'indoor',
+        x: Math.max(0, Math.min(1, Number(marker?.x) || 0)),
+        y: Math.max(0, Math.min(1, Number(marker?.y) || 0)),
+      })) : [];
+      return {
+        ...item,
+        id: String(item.id || ('fgas-declaration-' + index)),
+        client: String(item.client || source.client || ''),
+        docNo: String(item.docNo || source.docNo || ''),
+        issueDate: String(item.issueDate || source.issueDate || ''),
+        createdAt: String(item.createdAt || ''),
+        updatedAt: String(item.updatedAt || ''),
+        data: {
+          ...source,
+          planImage: safeImageDataUrl(source.planImage, FILE_LIMITS.storedImageBytes),
+          signatures: Object.fromEntries(['technical', 'declarant', 'customer'].map(key => [
+            key, safeImageDataUrl(signatures[key], FILE_LIMITS.storedImageBytes),
+          ])),
+          planWidth: Math.max(0, Math.min(5000, Number(source.planWidth) || 0)),
+          planHeight: Math.max(0, Math.min(5000, Number(source.planHeight) || 0)),
+          strokes,
+          markers,
+        },
+      };
+    }) : [];
+  return { quotes, items, clients, trash, quoteFolders, declarations, fgasDeclarations, settings: { ...settings, defaultVat } };
 }
 
 export function quoteNumber(quotes = [], date = todayISO()) {
@@ -110,7 +157,7 @@ export function newDraft(db = defaultDb()) {
     status: 'Bozza', payment: settings.payment || '',
     client: '', address: '', tax: '', place: '', phone: '', email: '', pec: '',
     title: '',
-    subtitle: '', intro: '', extraIntro: '',
+    subtitle: '', intro: DEFAULT_QUOTE_INTRO, extraIntro: '',
     lines: [{ id: `l${Date.now()}`, desc: '', quantity: '', internalPrice: null, showPrice: false }],
     extraLines: [],
     closing: '', net: 0, vatRate: Number(settings.defaultVat ?? DEFAULT_SETTINGS.defaultVat),
