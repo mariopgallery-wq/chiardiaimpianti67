@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-import { assertImageDimensions, assertSafeImageFile, assertFileSize, safeImageDataUrl, FILE_LIMITS } from './lib/security.js';
+import { assertImageDimensions, assertSafeImageFile, assertSafePlanImageFile, assertFileSize, safeImageDataUrl, FILE_LIMITS } from './lib/security.js';
+import { calculateOtsuThreshold, thresholdRgbaPixels } from './lib/planDigitizer.js';
 import './fgas.css';
 
 pdfjsLib.GlobalWorkerOptions.workerPort = new Worker(pdfWorkerUrl, { type: 'module' });
@@ -10,7 +11,7 @@ const EMPTY_FORM = () => ({
   docNo: '', issueDate: '', client: '', taxId: '', address: '', owner: '', ownerTaxId: '',
   cadastral: '', building: '', plant: '', intervention: '', otherIntervention: '',
   standards: '', assertions: [], attachments: [], optionalAttachments: '',
-  clientDate: '', materials: '', planImage: '', planName: '', planWidth: 0, planHeight: 0,
+  clientDate: '', materials: '', planImage: '', planOriginalImage: '', planName: '', planWidth: 0, planHeight: 0, planThreshold: 128, planDisplayOriginal: false,
   strokes: [], markers: [], signatures: { technical: '', declarant: '', customer: '' },
 });
 
@@ -50,7 +51,8 @@ function normalizeForm(source = {}) {
   ]));
   const strokes = Array.isArray(source.strokes) ? source.strokes.slice(-100).map((stroke) => ({
     id: String(stroke.id || ''),
-    dashed: stroke.dashed === true,
+    kind: ['straight', 'dashed', 'curve'].includes(stroke.kind) ? stroke.kind : (stroke.dashed === true ? 'dashed' : 'curve'),
+    dashed: stroke.dashed === true || stroke.kind === 'dashed',
     points: Array.isArray(stroke.points) ? stroke.points.slice(0, 1600).map((point) => ({ x: clamp(point.x), y: clamp(point.y) })) : [],
   })).filter((stroke) => stroke.points.length > 1) : [];
   const markers = Array.isArray(source.markers) ? source.markers.slice(-100).map((marker) => ({
@@ -68,8 +70,11 @@ function normalizeForm(source = {}) {
     optionalAttachments: safeText(source.optionalAttachments), clientDate: safeText(source.clientDate),
     materials: safeText(source.materials), planName: safeText(source.planName),
     planImage: safeImageDataUrl(source.planImage, FILE_LIMITS.storedImageBytes),
+    planOriginalImage: safeImageDataUrl(source.planOriginalImage, FILE_LIMITS.storedImageBytes),
     planWidth: Math.max(0, Math.min(5000, Number(source.planWidth) || 0)),
     planHeight: Math.max(0, Math.min(5000, Number(source.planHeight) || 0)),
+    planThreshold: Math.max(0, Math.min(255, Number.isFinite(Number(source.planThreshold)) ? Math.round(Number(source.planThreshold)) : 128)),
+    planDisplayOriginal: source.planDisplayOriginal === true,
     assertions: Array.isArray(source.assertions) ? source.assertions.filter((item) => ASSERTIONS.some(([key]) => key === item)) : [],
     attachments: Array.isArray(source.attachments) ? source.attachments.filter((item) => ATTACHMENTS.some(([key]) => key === item)) : [],
     strokes, markers, signatures,
@@ -124,19 +129,31 @@ function PageSection({ children }) {
 }
 
 function strokePath(stroke, width, height) {
-  return stroke.points.map((point, index) => {
+  const points = stroke.points || [];
+  if (stroke.kind === 'curve' && points.length > 2) {
+    const point = value => `${(value.x * width).toFixed(1)} ${(value.y * height).toFixed(1)}`;
+    let path = `M ${point(points[0])}`;
+    for (let index = 1; index < points.length - 1; index += 1) {
+      const current = points[index];
+      const next = points[index + 1];
+      const midpoint = { x: (current.x + next.x) / 2, y: (current.y + next.y) / 2 };
+      path += ` Q ${point(current)} ${point(midpoint)}`;
+    }
+    return `${path} L ${point(points.at(-1))}`;
+  }
+  return points.map((point, index) => {
     const command = index === 0 ? 'M' : 'L';
     return command + ' ' + (point.x * width).toFixed(1) + ' ' + (point.y * height).toFixed(1);
   }).join(' ');
 }
 
-function PlanDiagram({ data, editable = false, drawing, onStart, onMove, onFinish, onPlace }) {
+function PlanDiagram({ data, editable = false, drawing, displayImage, tool, onStart, onMove, onFinish, onPlace }) {
   const width = Math.max(1, data.planWidth || 1200);
   const height = Math.max(1, data.planHeight || 900);
   const isReady = Boolean(data.planImage && data.planWidth && data.planHeight);
   return <div className={'fgas-plan-wrap' + (editable ? ' is-editable' : '')}>
     {isReady ? <svg className="fgas-plan-svg" viewBox={'0 0 ' + width + ' ' + height} role="img" aria-label="Planimetria annotata">
-      <image href={data.planImage} x="0" y="0" width={width} height={height} preserveAspectRatio="none" />
+      <image href={displayImage || data.planImage} x="0" y="0" width={width} height={height} preserveAspectRatio="none" />
       {data.strokes.map((stroke) => <path key={stroke.id} d={strokePath(stroke, width, height)} fill="none" stroke="#ef393b" strokeWidth={Math.max(4, width * .0045)} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={stroke.dashed ? Math.max(12, width * .012) + ' ' + Math.max(8, width * .009) : undefined} />)}
       {drawing && <path d={strokePath(drawing, width, height)} fill="none" stroke="#ef393b" strokeWidth={Math.max(4, width * .0045)} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={drawing.dashed ? Math.max(12, width * .012) + ' ' + Math.max(8, width * .009) : undefined} />}
       {data.markers.map((marker) => {
@@ -149,12 +166,31 @@ function PlanDiagram({ data, editable = false, drawing, onStart, onMove, onFinis
           <text x={labelX} y={y - height * .014} textAnchor={isLeft ? 'start' : 'end'} fill="#e83236" fontSize={Math.max(20, width * .025)} fontWeight="800">{marker.kind === 'outdoor' ? 'UNITÀ ESTERNA' : 'UNITÀ INTERNA'}</text>
         </g>;
       })}
-      {editable && <rect className="fgas-plan-hit-area" x="0" y="0" width={width} height={height} onPointerDown={onStart} onPointerMove={onMove} onPointerUp={onFinish} onPointerCancel={onFinish} onClick={onPlace} />}
+      {editable && <rect className={'fgas-plan-hit-area' + (tool === 'eraser' ? ' is-eraser' : '')} x="0" y="0" width={width} height={height} onPointerDown={onStart} onPointerMove={onMove} onPointerUp={onFinish} onPointerCancel={onFinish} onClick={onPlace} />}
     </svg> : <div className="fgas-plan-placeholder"><strong>La planimetria apparirà qui</strong><span>Carica un’immagine oppure un PDF: viene usata l’ultima pagina.</span></div>}
   </div>;
 }
 
-function FgasPages({ data, scale = 1, editable, drawing, onStart, onMove, onFinish, onPlace }) {
+function PlanToolbar({ data, tool, onToolChange, canUndo, canRedo, onUndo, onRedo, onClear, onRestore, onShowOriginal, onShowScanned }) {
+  const tools = [
+    ['curve', 'Curva / mano libera'], ['straight', 'Linea retta'], ['dashed', 'Linea tratteggiata'], ['eraser', 'Gomma'],
+    ['indoor', 'Unità interna'], ['outdoor', 'Unità esterna'],
+  ];
+  return <aside className="fgas-plan-toolbar" role="toolbar" aria-label="Strumenti planimetria">
+    <strong>Strumenti</strong>
+    {tools.map(([key, label]) => <button key={key} type="button" className={tool === key ? 'selected' : ''} aria-pressed={tool === key} disabled={!data.planImage} onClick={() => onToolChange(key)}>{label}</button>)}
+    <div className="fgas-toolbar-divider" />
+    <button type="button" className={data.planDisplayOriginal ? 'selected' : ''} aria-pressed={data.planDisplayOriginal} disabled={!data.planOriginalImage} onClick={onShowOriginal}>Foto originale</button>
+    <button type="button" className={!data.planDisplayOriginal ? 'selected' : ''} aria-pressed={!data.planDisplayOriginal} disabled={!data.planImage} onClick={onShowScanned}>Bianco e nero</button>
+    <div className="fgas-toolbar-divider" />
+    <button type="button" disabled={!canUndo} onClick={onUndo}>Annulla</button>
+    <button type="button" disabled={!canRedo} onClick={onRedo}>Ripeti</button>
+    <button type="button" disabled={!data.strokes.length && !data.markers.length} onClick={onClear}>Cancella tracciati</button>
+    <button type="button" disabled={!data.planOriginalImage && !data.strokes.length && !data.markers.length} onClick={onRestore}>Ripristina originale</button>
+  </aside>;
+}
+
+function FgasPages({ data, scale = 1, editable, drawing, tool, onToolChange, canUndo, canRedo, onUndo, onRedo, onClear, onRestore, onShowOriginal, onShowScanned, onStart, onMove, onFinish, onPlace }) {
   return <div className="fgas-preview-scale" style={{ width: (794 * scale) + 'px', height: (1123 * 4 + 42) * scale + 'px' }}>
     <div className="fgas-document" id="fgas-document" style={{ transform: 'scale(' + scale + ')' }}>
       <article className="fgas-page">
@@ -205,7 +241,10 @@ function FgasPages({ data, scale = 1, editable, drawing, onStart, onMove, onFini
       </article>
       <article className="fgas-page fgas-plan-page">
         <div className="fgas-plan-heading"><div><strong>SCHEMA IMPIANTO E MATERIALI UTILIZZATI</strong><span>Schema realizzato · percorso frigorifero e posizionamento delle unità</span></div><b>F-GAS</b></div>
-        <PlanDiagram data={data} editable={editable} drawing={drawing} onStart={onStart} onMove={onMove} onFinish={onFinish} onPlace={onPlace} />
+        <div className="fgas-plan-editor-layout">
+          <PlanDiagram data={data} editable={editable} drawing={drawing} displayImage={data.planDisplayOriginal ? data.planOriginalImage : data.planImage} tool={tool} onStart={onStart} onMove={onMove} onFinish={onFinish} onPlace={onPlace} />
+          {editable && <PlanToolbar data={data} tool={tool} onToolChange={onToolChange} canUndo={canUndo} canRedo={canRedo} onUndo={onUndo} onRedo={onRedo} onClear={onClear} onRestore={onRestore} onShowOriginal={onShowOriginal} onShowScanned={onShowScanned} />}
+        </div>
         <div className="fgas-plan-materials"><strong>Linea tubazione frigorifera e materiali</strong><p>{data.materials || 'Descrivere tubazioni, isolamento, diametri e materiali impiegati.'}</p></div>
         <div className="fgas-plan-legend"><span><i className="fgas-legend-solid" /> Tracciato tubazione</span><span><i className="fgas-legend-dashed" /> Tracciato in tratteggio</span><span><i className="fgas-legend-unit" /> Unità interne / esterne</span></div>
         <div className="fgas-page-footer">Pagina 4 / 4 · Schema impianto · {data.docNo || 'Numero documento'}</div>
@@ -223,20 +262,92 @@ function fileAsDataUrl(file) {
   });
 }
 
-function canvasToPlan(canvas) {
-  const maxBytes = FILE_LIMITS.storedImageBytes;
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    const quality = Math.max(.54, .86 - attempt * .06);
-    const image = canvas.toDataURL('image/jpeg', quality);
-    const bytes = Math.ceil((image.length - image.indexOf(',') - 1) * .75);
-    if (bytes <= maxBytes) return { image, width: canvas.width, height: canvas.height };
-    const smaller = document.createElement('canvas');
-    smaller.width = Math.max(1, Math.round(canvas.width * .82));
-    smaller.height = Math.max(1, Math.round(canvas.height * .82));
-    smaller.getContext('2d').drawImage(canvas, 0, 0, smaller.width, smaller.height);
-    canvas = smaller;
+function imageBytes(dataUrl) {
+  return Math.ceil((dataUrl.length - dataUrl.indexOf(',') - 1) * .75);
+}
+
+function resizeWhiteCanvas(source, factor = 1) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(source.width * factor));
+  canvas.height = Math.max(1, Math.round(source.height * factor));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Il browser non può elaborare questa immagine.');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+function digitizeCanvas(canvas, requestedThreshold = null) {
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('Impossibile elaborare i pixel della planimetria.');
+  const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+  const histogram = new Uint32Array(256);
+  for (let index = 0; index < imageData.data.length; index += 4) {
+    const gray = Math.round(imageData.data[index] * .299 + imageData.data[index + 1] * .587 + imageData.data[index + 2] * .114);
+    histogram[gray] += 1;
   }
-  throw new Error('La planimetria è troppo grande. Scegli un’immagine più leggera.');
+  const threshold = requestedThreshold === null ? calculateOtsuThreshold(histogram) : Math.max(0, Math.min(255, Math.round(Number(requestedThreshold) || 0)));
+  thresholdRgbaPixels(imageData.data, threshold);
+  context.putImageData(imageData, 0, 0);
+  return threshold;
+}
+
+function canvasToPlanVariants(sourceCanvas, requestedThreshold = null) {
+  const maxBytes = FILE_LIMITS.storedImageBytes;
+  const factor = Math.min(1, 1600 / sourceCanvas.width, 2100 / sourceCanvas.height);
+  let originalCanvas = resizeWhiteCanvas(sourceCanvas, factor);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const scanCanvas = resizeWhiteCanvas(originalCanvas);
+    const threshold = digitizeCanvas(scanCanvas, requestedThreshold);
+    const quality = Math.max(.5, .86 - attempt * .05);
+    const originalImage = originalCanvas.toDataURL('image/jpeg', quality);
+    const image = scanCanvas.toDataURL('image/jpeg', quality);
+    if (imageBytes(originalImage) <= maxBytes && imageBytes(image) <= maxBytes) {
+      return { image, originalImage, width: originalCanvas.width, height: originalCanvas.height, threshold };
+    }
+    originalCanvas = resizeWhiteCanvas(originalCanvas, .82);
+  }
+  throw new Error('La foto è troppo grande per digitalizzarla. Scegli un’immagine più leggera.');
+}
+
+async function canvasFromImageUrl(url) {
+  const image = await new Promise((resolve, reject) => {
+    const element = new Image();
+    element.onerror = () => reject(new Error('L’immagine della planimetria non è valida.'));
+    element.onload = () => resolve(element);
+    element.src = url;
+  });
+  const canvas = document.createElement('canvas');
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Il browser non può elaborare questa immagine.');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0);
+  return canvas;
+}
+
+async function canvasFromImageFile(file) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Il browser non può elaborare questa immagine.');
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close?.();
+      return canvas;
+    } catch (error) {
+      if (/heic|heif/i.test(`${file.type} ${file.name}`)) throw new Error('Questo browser non riesce a leggere HEIC/HEIF. Esporta la foto in JPEG e riprova.');
+    }
+  }
+  return canvasFromImageUrl(await fileAsDataUrl(file));
 }
 
 async function preparePlan(file) {
@@ -253,23 +364,12 @@ async function preparePlan(file) {
     canvas.width = Math.round(renderViewport.width); canvas.height = Math.round(renderViewport.height);
     assertImageDimensions(canvas.width, canvas.height, FILE_LIMITS.imagePixels, 'Planimetria');
     await page.render({ canvas, canvasContext: canvas.getContext('2d') }).promise;
-    return { ...canvasToPlan(canvas), name: file.name + ' · pagina ' + pageNumber };
+    return { ...canvasToPlanVariants(canvas), name: file.name + ' · pagina ' + pageNumber };
   }
-  assertSafeImageFile(file, FILE_LIMITS.quoteDocumentBytes, 'Planimetria');
-  const imageUrl = await fileAsDataUrl(file);
-  const image = await new Promise((resolve, reject) => {
-    const element = new Image();
-    element.onerror = () => reject(new Error('L’immagine della planimetria non è valida.'));
-    element.onload = () => resolve(element);
-    element.src = imageUrl;
-  });
-  assertImageDimensions(image.naturalWidth, image.naturalHeight, FILE_LIMITS.imagePixels, 'Planimetria');
-  const factor = Math.min(1, 1900 / image.naturalWidth, 2400 / image.naturalHeight);
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(image.naturalWidth * factor));
-  canvas.height = Math.max(1, Math.round(image.naturalHeight * factor));
-  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-  return { ...canvasToPlan(canvas), name: file.name };
+  assertSafePlanImageFile(file, FILE_LIMITS.quoteDocumentBytes, 'Planimetria');
+  const canvas = await canvasFromImageFile(file);
+  assertImageDimensions(canvas.width, canvas.height, FILE_LIMITS.imagePixels, 'Planimetria');
+  return { ...canvasToPlanVariants(canvas), name: file.name };
 }
 
 async function prepareSignature(file) {
@@ -287,8 +387,11 @@ export default function FgasWorkspace({ records = [], onChange, notify }) {
   const [scale, setScale] = useState(.7);
   const [status, setStatus] = useState('Compila i campi e controlla l’anteprima aggiornata.');
   const [busy, setBusy] = useState(false);
-  const [tool, setTool] = useState('line');
+  const [tool, setTool] = useState('curve');
   const [drawing, setDrawing] = useState(null);
+  const [planUndoStack, setPlanUndoStack] = useState([]);
+  const [planRedoStack, setPlanRedoStack] = useState([]);
+  const [thresholdDraft, setThresholdDraft] = useState(128);
   const viewportRef = useRef(null);
   const signatureRefs = useRef({});
   const active = records.find((item) => item.id === activeId) || null;
@@ -314,10 +417,20 @@ export default function FgasWorkspace({ records = [], onChange, notify }) {
     setStatus(activeId ? 'Modifiche aggiornate nell’archivio.' : 'Bozza in modifica: salva per aggiungerla all’archivio.');
     saveDraft(next);
   };
+  const snapshotPlan = () => ({
+    planImage: form.planImage, planOriginalImage: form.planOriginalImage, planName: form.planName,
+    planWidth: form.planWidth, planHeight: form.planHeight, planThreshold: form.planThreshold,
+    planDisplayOriginal: form.planDisplayOriginal, strokes: form.strokes, markers: form.markers,
+  });
+  const commitPlanChange = (change) => {
+    setPlanUndoStack((previous) => [...previous.slice(-49), snapshotPlan()]);
+    setPlanRedoStack([]);
+    patch(change);
+  };
   const changeField = (key, value) => patch({ [key]: value });
   const toggle = (group, value, checked) => patch({ [group]: checked ? Array.from(new Set(form[group].concat(value))) : form[group].filter((item) => item !== value) });
-  const createNew = () => { setActiveId(null); setForm(EMPTY_FORM()); setDrawing(null); setStatus('Nuova dichiarazione F-Gas: compila i campi e salva.'); setMode('editor'); };
-  const edit = (record) => { setActiveId(record.id); setForm(normalizeForm(record.data)); setDrawing(null); setStatus('Modifiche aggiornate nell’archivio.'); setMode('editor'); };
+  const createNew = () => { setActiveId(null); setForm(EMPTY_FORM()); setDrawing(null); setPlanUndoStack([]); setPlanRedoStack([]); setThresholdDraft(128); setTool('curve'); setStatus('Nuova dichiarazione F-Gas: compila i campi e salva.'); setMode('editor'); };
+  const edit = (record) => { const next = normalizeForm(record.data); setActiveId(record.id); setForm(next); setDrawing(null); setPlanUndoStack([]); setPlanRedoStack([]); setThresholdDraft(next.planThreshold); setTool('curve'); setStatus('Modifiche aggiornate nell’archivio.'); setMode('editor'); };
   const saveRecord = () => {
     if (!form.client && !form.docNo && !form.plant && !form.address && !form.planImage) { notify?.('Inserisci almeno un dato prima di salvare.'); return; }
     const now = new Date().toISOString();
@@ -372,11 +485,26 @@ export default function FgasWorkspace({ records = [], onChange, notify }) {
     setBusy(true);
     try {
       const result = await preparePlan(file);
-      patch({ planImage: result.image, planName: result.name, planWidth: result.width, planHeight: result.height, strokes: [], markers: [] });
-      setStatus('Planimetria caricata: puoi tracciare il percorso frigorifero in rosso.');
+      commitPlanChange({ planImage: result.image, planOriginalImage: result.originalImage, planName: result.name, planWidth: result.width, planHeight: result.height, planThreshold: result.threshold, planDisplayOriginal: false, strokes: [], markers: [] });
+      setThresholdDraft(result.threshold);
+      setStatus('Foto digitalizzata in bianco e nero. L’originale a colori resta disponibile.');
     } catch (error) { notify?.(error.message || 'Impossibile caricare la planimetria.'); }
     finally { setBusy(false); }
   };
+  const applyDigitizer = async () => {
+    if (!form.planOriginalImage) return;
+    setBusy(true);
+    try {
+      const source = await canvasFromImageUrl(form.planOriginalImage);
+      const result = canvasToPlanVariants(source, thresholdDraft);
+      commitPlanChange({ planImage: result.image, planOriginalImage: result.originalImage, planWidth: result.width, planHeight: result.height, planThreshold: result.threshold, planDisplayOriginal: false });
+      setThresholdDraft(result.threshold);
+      setStatus('Digitalizzazione aggiornata. Puoi alternare la foto originale e la planimetria in bianco e nero.');
+    } catch (error) { notify?.(error.message || 'Impossibile digitalizzare la planimetria.'); }
+    finally { setBusy(false); }
+  };
+  const showOriginalPlan = () => commitPlanChange({ planDisplayOriginal: true });
+  const showScannedPlan = () => commitPlanChange({ planDisplayOriginal: false });
   const uploadSignature = async (key, file) => {
     if (!file) return;
     setBusy(true);
@@ -396,32 +524,81 @@ export default function FgasWorkspace({ records = [], onChange, notify }) {
     };
   };
   const beginDrawing = (event) => {
-    if (tool !== 'line' && tool !== 'dashed') return;
+    if (tool === 'eraser') {
+      event.preventDefault();
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      erasePlanAt(event);
+      return;
+    }
+    if (!['straight', 'dashed', 'curve'].includes(tool)) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const point = pointerPosition(event);
-    setDrawing({ id: 'stroke-' + Date.now(), dashed: tool === 'dashed', points: [point] });
+    setDrawing({ id: 'stroke-' + Date.now(), kind: tool, dashed: tool === 'dashed', points: [point] });
   };
   const moveDrawing = (event) => {
-    if (!drawing) return;
+    if (!drawing) {
+      if (tool === 'eraser' && event.buttons === 1) erasePlanAt(event);
+      return;
+    }
     const point = pointerPosition(event);
-    setDrawing((previous) => previous ? { ...previous, points: previous.points.concat(point) } : null);
+    setDrawing((previous) => {
+      if (!previous) return null;
+      if (previous.kind === 'straight' || previous.kind === 'dashed') return { ...previous, points: [previous.points[0], point] };
+      const last = previous.points.at(-1);
+      if (last && Math.hypot(last.x - point.x, last.y - point.y) < .002) return previous;
+      return { ...previous, points: previous.points.concat(point) };
+    });
   };
   const finishDrawing = () => {
     if (!drawing) return;
-    if (drawing.points.length > 1) patch({ strokes: form.strokes.concat(drawing) });
+    if (drawing.points.length > 1) commitPlanChange({ strokes: form.strokes.concat(drawing) });
     setDrawing(null);
   };
   const placePlanMark = (event) => {
     if (tool !== 'indoor' && tool !== 'outdoor') return;
     const point = pointerPosition(event);
-    patch({ markers: form.markers.concat({ id: 'unit-' + Date.now(), kind: tool === 'outdoor' ? 'outdoor' : 'indoor', ...point }) });
+    commitPlanChange({ markers: form.markers.concat({ id: 'unit-' + Date.now(), kind: tool === 'outdoor' ? 'outdoor' : 'indoor', ...point }) });
+  };
+  const distanceToSegment = (point, start, end) => {
+    const dx = end.x - start.x; const dy = end.y - start.y;
+    const length = dx * dx + dy * dy;
+    const t = length ? Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / length)) : 0;
+    return Math.hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy));
+  };
+  const erasePlanAt = (event) => {
+    const point = pointerPosition(event);
+    const radius = .025;
+    let nearest = { type: '', index: -1, distance: radius };
+    form.strokes.forEach((stroke, index) => {
+      const points = stroke.points || [];
+      let distance = Infinity;
+      for (let pointIndex = 1; pointIndex < points.length; pointIndex += 1) distance = Math.min(distance, distanceToSegment(point, points[pointIndex - 1], points[pointIndex]));
+      if (distance < nearest.distance) nearest = { type: 'stroke', index, distance };
+    });
+    form.markers.forEach((marker, index) => {
+      const distance = Math.hypot(point.x - marker.x, point.y - marker.y);
+      if (distance < nearest.distance) nearest = { type: 'marker', index, distance };
+    });
+    if (nearest.type === 'stroke') commitPlanChange({ strokes: form.strokes.filter((_, index) => index !== nearest.index) });
+    if (nearest.type === 'marker') commitPlanChange({ markers: form.markers.filter((_, index) => index !== nearest.index) });
   };
   const undoPlan = () => {
-    if (form.strokes.length) patch({ strokes: form.strokes.slice(0, -1) });
-    else if (form.markers.length) patch({ markers: form.markers.slice(0, -1) });
+    if (!planUndoStack.length) return;
+    const previous = planUndoStack.at(-1);
+    setPlanUndoStack((stack) => stack.slice(0, -1));
+    setPlanRedoStack((stack) => [...stack.slice(-49), snapshotPlan()]);
+    patch(previous);
   };
-  const resetPlanMarks = () => patch({ strokes: [], markers: [] });
+  const redoPlan = () => {
+    if (!planRedoStack.length) return;
+    const next = planRedoStack.at(-1);
+    setPlanRedoStack((stack) => stack.slice(0, -1));
+    setPlanUndoStack((stack) => [...stack.slice(-49), snapshotPlan()]);
+    patch(next);
+  };
+  const clearPlanMarks = () => commitPlanChange({ strokes: [], markers: [] });
+  const restorePlanOriginal = () => commitPlanChange({ planDisplayOriginal: true, strokes: [], markers: [] });
   const filtered = useMemo(() => records.filter((item) => (item.client + ' ' + item.docNo + ' ' + item.issueDate).toLowerCase().includes(search.toLowerCase())).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))), [records, search]);
 
   return <section className="fgas-workspace">
@@ -442,11 +619,11 @@ export default function FgasWorkspace({ records = [], onChange, notify }) {
           <section className="surface form-card"><div className="form-card-heading"><span className="form-step">2</span><div><h2>Committente e ubicazione</h2><p>I campi partono vuoti per ogni nuovo documento.</p></div></div><div className="field"><label htmlFor="fgas-client">Cliente / committente</label><input id="fgas-client" value={form.client} onChange={(event) => changeField('client', event.target.value)} placeholder="Nome e cognome / ragione sociale" /></div><div className="form-grid two-columns"><div className="field"><label htmlFor="fgas-tax">Codice fiscale / P. IVA</label><input id="fgas-tax" value={form.taxId} onChange={(event) => changeField('taxId', event.target.value)} /></div><div className="field"><label htmlFor="fgas-owner">Proprietario (se diverso)</label><input id="fgas-owner" value={form.owner} onChange={(event) => changeField('owner', event.target.value)} /></div></div>{form.owner && <div className="field"><label htmlFor="fgas-owner-tax">Codice fiscale del proprietario</label><input id="fgas-owner-tax" value={form.ownerTaxId} onChange={(event) => changeField('ownerTaxId', event.target.value)} /></div>}<div className="field"><label htmlFor="fgas-address">Ubicazione dell’impianto</label><textarea id="fgas-address" rows={2} value={form.address} onChange={(event) => changeField('address', event.target.value)} placeholder="Via, numero, piano, CAP, Comune e provincia" /></div><div className="field"><label htmlFor="fgas-cadastral">Riferimenti catastali</label><input id="fgas-cadastral" value={form.cadastral} onChange={(event) => changeField('cadastral', event.target.value)} placeholder="Foglio, particella, subalterno" /></div><div className="field"><label htmlFor="fgas-building">Uso dell’edificio</label><select id="fgas-building" value={form.building} onChange={(event) => changeField('building', event.target.value)}><option value="">Seleziona</option>{['industriale', 'civile', 'commercio', 'altri usi'].map((value) => <option key={value}>{value}</option>)}</select></div></section>
           <section className="surface form-card"><div className="form-card-heading"><span className="form-step">3</span><div><h2>Dati dell’impianto</h2><p>Descrizione, intervento e norme tecniche da riportare.</p></div></div><div className="field"><label htmlFor="fgas-plant">Descrizione schematica</label><textarea id="fgas-plant" rows={3} value={form.plant} onChange={(event) => changeField('plant', event.target.value)} placeholder="Descrizione dell’intervento F-Gas" /></div><div className="field"><label htmlFor="fgas-intervention">Tipo di intervento</label><select id="fgas-intervention" value={form.intervention} onChange={(event) => changeField('intervention', event.target.value)}><option value="">Seleziona</option>{['nuovo impianto', 'trasformazione', 'ampliamento', 'manutenzione straordinaria', 'altro'].map((value) => <option key={value}>{value}</option>)}</select></div>{form.intervention === 'altro' && <div className="field"><label htmlFor="fgas-other">Descrivi l’intervento</label><input id="fgas-other" value={form.otherIntervention} onChange={(event) => changeField('otherIntervention', event.target.value)} /></div>}<div className="field"><label htmlFor="fgas-standards">Norme tecniche applicate</label><input id="fgas-standards" value={form.standards} onChange={(event) => changeField('standards', event.target.value)} placeholder="Verifica e indica i riferimenti applicabili" /></div><div className="field"><label>Verifiche e dichiarazioni</label><div className="decl-form-checks">{ASSERTIONS.map(([key, text]) => <label key={key}><input type="checkbox" checked={form.assertions.includes(key)} onChange={(event) => toggle('assertions', key, event.target.checked)} /><span>{text}</span></label>)}</div></div></section>
           <section className="surface form-card"><div className="form-card-heading"><span className="form-step">4</span><div><h2>Allegati e materiali</h2><p>Seleziona gli allegati e descrivi i materiali utilizzati.</p></div></div><div className="decl-form-checks">{ATTACHMENTS.map(([key, text]) => <label key={key}><input type="checkbox" checked={form.attachments.includes(key)} onChange={(event) => toggle('attachments', key, event.target.checked)} /><span>{text}</span></label>)}</div><div className="field"><label htmlFor="fgas-optional">Allegati facoltativi</label><input id="fgas-optional" value={form.optionalAttachments} onChange={(event) => changeField('optionalAttachments', event.target.value)} placeholder="Certificati delle verifiche, pulizia, disinfezione…" /></div><div className="field"><label htmlFor="fgas-materials">Materiali, tubazioni e apparecchi</label><textarea id="fgas-materials" rows={3} value={form.materials} onChange={(event) => changeField('materials', event.target.value)} placeholder="Tipologia, marca, modello, quantità e misure" /></div></section>
-          <section className="surface form-card"><div className="form-card-heading"><span className="form-step">5</span><div><h2>Planimetria e tracciati</h2><p>Carica un’immagine o un PDF. Per i PDF viene usata l’ultima pagina.</p></div></div><label className="button button-secondary fgas-upload-button">{busy ? 'Elaborazione…' : form.planImage ? 'Sostituisci planimetria' : 'Carica planimetria'}<input type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" disabled={busy} onChange={(event) => { uploadPlan(event.target.files?.[0]); event.target.value = ''; }} /></label>{form.planName && <div className="fgas-uploaded-name"><span>{form.planName}</span><button type="button" className="button button-secondary button-small" onClick={() => patch({ planImage: '', planName: '', planWidth: 0, planHeight: 0, strokes: [], markers: [] })}>Rimuovi</button></div>}<div className="fgas-drawing-tools"><span>Disegno in rosso</span><div><button type="button" className={tool === 'line' ? 'selected' : ''} disabled={!form.planImage} onClick={() => setTool('line')}>Linea continua</button><button type="button" className={tool === 'dashed' ? 'selected' : ''} disabled={!form.planImage} onClick={() => setTool('dashed')}>Linea tratteggiata</button><button type="button" className={tool === 'indoor' ? 'selected' : ''} disabled={!form.planImage} onClick={() => setTool('indoor')}>Unità interna</button><button type="button" className={tool === 'outdoor' ? 'selected' : ''} disabled={!form.planImage} onClick={() => setTool('outdoor')}>Unità esterna</button></div><div className="fgas-plan-actions"><button type="button" className="button button-secondary button-small" disabled={!form.strokes.length && !form.markers.length} onClick={undoPlan}>Annulla ultimo segno</button><button type="button" className="button button-secondary button-small" disabled={!form.strokes.length && !form.markers.length} onClick={resetPlanMarks}>Cancella tracciati</button></div></div><p className="fgas-drawing-help">{form.planImage ? tool === 'indoor' || tool === 'outdoor' ? 'Seleziona un punto sulla planimetria per aggiungere l’etichetta dell’unità.' : 'Trascina sulla planimetria per disegnare. Il PDF stampato includerà i tracciati.' : 'La nuova dichiarazione non contiene planimetrie di esempio.'}</p></section>
+          <section className="surface form-card"><div className="form-card-heading"><span className="form-step">5</span><div><h2>Planimetria e digitalizzazione</h2><p>Carica una foto, un’immagine o un PDF. I PDF usano l’ultima pagina; le foto vengono digitalizzate in bianco e nero e conservate anche a colori.</p></div></div><label className="button button-secondary fgas-upload-button">{busy ? 'Elaborazione…' : form.planImage ? 'Sostituisci foto o planimetria' : 'Carica foto o planimetria'}<input type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,application/pdf,.pdf,.heic,.heif" disabled={busy} onChange={(event) => { uploadPlan(event.target.files?.[0]); event.target.value = ''; }} /></label>{form.planName && <div className="fgas-uploaded-name"><span>{form.planName}</span><button type="button" className="button button-secondary button-small" disabled={busy} onClick={() => commitPlanChange({ planImage: '', planOriginalImage: '', planName: '', planWidth: 0, planHeight: 0, planThreshold: 128, planDisplayOriginal: false, strokes: [], markers: [] })}>Rimuovi</button></div>}{form.planOriginalImage && <div className="fgas-digitizer-controls"><strong>Regola la conversione in bianco e nero</strong><label htmlFor="fgas-scan-threshold">Soglia: {thresholdDraft}</label><input id="fgas-scan-threshold" type="range" min="0" max="255" value={thresholdDraft} disabled={busy} onChange={(event) => setThresholdDraft(Number(event.target.value))} /><button type="button" className="button button-secondary button-small" disabled={busy} onClick={applyDigitizer}>Applica digitalizzazione</button><small>La foto originale resta salvata; il cursore modifica il contrasto della planimetria.</small></div>}<div className="fgas-mobile-plan-toolbar"><PlanToolbar data={form} tool={tool} onToolChange={setTool} canUndo={planUndoStack.length > 0} canRedo={planRedoStack.length > 0} onUndo={undoPlan} onRedo={redoPlan} onClear={clearPlanMarks} onRestore={restorePlanOriginal} onShowOriginal={showOriginalPlan} onShowScanned={showScannedPlan} /></div><p className="fgas-drawing-help">Sulla planimetria dell’ultima pagina trovi gli strumenti per tracciare, cancellare e ripristinare le modifiche.</p></section>
           <section className="surface form-card"><div className="form-card-heading"><span className="form-step">6</span><div><h2>Firme</h2><p>Carica una firma PNG, JPG o WebP oppure firma il documento dopo la stampa.</p></div></div><div className="field"><label htmlFor="fgas-client-date">Data firma del committente</label><input id="fgas-client-date" type="date" value={form.clientDate} onChange={(event) => changeField('clientDate', event.target.value)} /></div><div className="fgas-signature-editors">{[['technical', 'Responsabile tecnico'], ['declarant', 'Dichiarante'], ['customer', 'Committente']].map(([key, label]) => <div className="fgas-signature-upload" key={key}><strong>{label}</strong><input ref={(node) => { signatureRefs.current[key] = node; }} type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(event) => { uploadSignature(key, event.target.files?.[0]); event.target.value = ''; }} />{form.signatures[key] && <button type="button" className="button button-secondary button-small" onClick={() => patch({ signatures: { ...form.signatures, [key]: '' } })}>Rimuovi firma</button>}</div>)}</div></section>
           <div className="editor-bottom-actions"><button className="button button-secondary" onClick={exportData}>Esporta dati</button><label className="button button-secondary fgas-import-button">Importa dati<input type="file" accept="application/json" hidden onChange={(event) => { importData(event.target.files?.[0]); event.target.value = ''; }} /></label><button className="button button-secondary" onClick={printDocument} disabled={busy}>Stampa / Salva PDF</button><button className="button button-primary" onClick={saveRecord}>Salva dichiarazione</button></div>
         </div>
-        <aside className="preview-panel declaration-preview-panel fgas-preview-panel"><div className="preview-panel-top"><div><span className="preview-live-dot" /><strong>Anteprima dichiarazione</strong></div><button className="icon-button" onClick={printDocument} title="Stampa o salva PDF" aria-label="Stampa o salva PDF">PDF</button></div><div className="fgas-preview-viewport" ref={viewportRef}><FgasPages data={form} scale={scale} editable drawing={drawing} onStart={beginDrawing} onMove={moveDrawing} onFinish={finishDrawing} onPlace={placePlanMark} /></div><div className="preview-hint">Le quattro pagine vengono stampate così come appaiono. Scegli “Salva come PDF” nella finestra di stampa del browser.</div><div className="declaration-status" role="status">{status}</div></aside>
+        <aside className="preview-panel declaration-preview-panel fgas-preview-panel"><div className="preview-panel-top"><div><span className="preview-live-dot" /><strong>Anteprima dichiarazione</strong></div><button className="icon-button" onClick={printDocument} title="Stampa o salva PDF" aria-label="Stampa o salva PDF">PDF</button></div><div className="fgas-preview-viewport" ref={viewportRef}><FgasPages data={form} scale={scale} editable drawing={drawing} tool={tool} onToolChange={setTool} canUndo={planUndoStack.length > 0} canRedo={planRedoStack.length > 0} onUndo={undoPlan} onRedo={redoPlan} onClear={clearPlanMarks} onRestore={restorePlanOriginal} onShowOriginal={showOriginalPlan} onShowScanned={showScannedPlan} onStart={beginDrawing} onMove={moveDrawing} onFinish={finishDrawing} onPlace={placePlanMark} /></div><div className="preview-hint">Le quattro pagine vengono stampate così come appaiono. Usa la barra sulla pagina 4 per tracciare, cancellare o ripristinare lo schema.</div><div className="declaration-status" role="status">{status}</div></aside>
       </div>
     </>}
   </section>;
