@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FILE_LIMITS, assertFileSize, assertSafeImageFile, assertImageDimensions, safeImageDataUrl,
+  FILE_LIMITS, assertFileSize, assertSafeImageFile, assertSafePlanImageFile, assertImageDimensions, safeImageDataUrl,
 } from '../src/lib/security.js';
 
 test('rejects empty and oversized files before parsing', () => {
@@ -14,6 +14,14 @@ test('accepts only PNG, JPEG and WebP image uploads within the size limit', () =
   assert.doesNotThrow(() => assertSafeImageFile({ size: 100, type: 'image/png' }, 100));
   assert.throws(() => assertSafeImageFile({ size: 100, type: 'image/svg+xml' }, 100), /PNG, JPG o WebP/);
   assert.throws(() => assertSafeImageFile({ size: 101, type: 'image/png' }, 100), /massima consentita/);
+});
+
+test('plan importer accepts bounded camera photos including HEIC and rejects active image formats', () => {
+  assert.doesNotThrow(() => assertSafePlanImageFile({ size: 100, type: 'image/jpeg', name: 'foto.jpg' }, 100));
+  assert.doesNotThrow(() => assertSafePlanImageFile({ size: 100, type: 'image/heic', name: 'foto.heic' }, 100));
+  assert.doesNotThrow(() => assertSafePlanImageFile({ size: 100, type: '', name: 'foto.heif' }, 100));
+  assert.throws(() => assertSafePlanImageFile({ size: 100, type: 'image/svg+xml', name: 'plan.svg' }, 100), /PNG, JPG, WebP o HEIC/);
+  assert.throws(() => assertSafePlanImageFile({ size: 101, type: 'image/jpeg', name: 'foto.jpg' }, 100), /massima consentita/);
 });
 
 test('accepts bounded embedded raster data and rejects remote, SVG and oversized image sources', () => {
@@ -35,11 +43,13 @@ test('security-sensitive application paths apply file limits and safe image norm
   const fs = await import('node:fs/promises');
   const app = await fs.readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
   const declaration = await fs.readFile(new URL('../src/DeclarationWorkspace.jsx', import.meta.url), 'utf8');
+  const fgas = await fs.readFile(new URL('../src/FgasWorkspace.jsx', import.meta.url), 'utf8');
   const importer = await fs.readFile(new URL('../src/features/quotes/documentImport.js', import.meta.url), 'utf8');
   const domain = await fs.readFile(new URL('../src/lib/domain.js', import.meta.url), 'utf8');
   assert.match(app, /assertFileSize\(file, FILE_LIMITS\.backupBytes/);
   assert.match(declaration, /safeImageDataUrl\(source\.signatures/);
   assert.match(declaration, /assertSafeImageFile\(file, FILE_LIMITS\.signatureBytes/);
+  assert.match(fgas, /assertSafePlanImageFile\(file, FILE_LIMITS\.quoteDocumentBytes/);
   assert.match(importer, /FILE_LIMITS\.quoteDocumentBytes/);
   assert.match(importer, /pdf\.numPages > 100/);
   assert.match(domain, /safeImageDataUrl\(settings\.logoData/);
