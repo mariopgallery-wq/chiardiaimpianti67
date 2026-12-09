@@ -4,6 +4,7 @@ import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { assertImageDimensions, assertSafeImageFile, assertSafePlanImageFile, assertFileSize, safeImageDataUrl, FILE_LIMITS } from './lib/security.js';
 import { calculateOtsuThreshold, thresholdRgbaPixels } from './lib/planDigitizer.js';
 import './fgas.css';
+import { recognizeDeclarationFile } from './lib/declarationImport.js';
 
 pdfjsLib.GlobalWorkerOptions.workerPort = new Worker(pdfWorkerUrl, { type: 'module' });
 
@@ -59,6 +60,10 @@ function normalizeForm(source = {}) {
     id: String(marker.id || ''),
     kind: marker.kind === 'outdoor' ? 'outdoor' : 'indoor',
     x: clamp(marker.x), y: clamp(marker.y),
+    width: Math.max(0.012, Math.min(0.35, Number(marker.width) || (marker.kind === 'outdoor' ? 0.075 : 0.10))),
+    height: Math.max(0.012, Math.min(0.35, Number(marker.height) || (marker.kind === 'outdoor' ? 0.11 : 0.055))),
+    rotation: Math.max(-180, Math.min(180, Number(marker.rotation) || 0)),
+    label: String(marker.label || (marker.kind === 'outdoor' ? 'UE' : 'UI')).slice(0,40),
   })) : [];
   return {
     ...defaults, ...source,
@@ -158,12 +163,12 @@ function PlanDiagram({ data, editable = false, drawing, displayImage, tool, onSt
       {drawing && <path d={strokePath(drawing, width, height)} fill="none" stroke="#ef393b" strokeWidth={Math.max(4, width * .0045)} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={drawing.dashed ? Math.max(12, width * .012) + ' ' + Math.max(8, width * .009) : undefined} />}
       {data.markers.map((marker) => {
         const x = marker.x * width; const y = marker.y * height;
-        const isLeft = x < width * .67;
-        const labelX = isLeft ? x + width * .025 : x - width * .025;
-        return <g key={marker.id} className="fgas-plan-marker">
-          <rect x={x - width * .013} y={y - height * .009} width={width * .026} height={height * .018} rx={2} fill="#ef393b" stroke="#fff" strokeWidth={Math.max(2, width * .0015)} />
-          <path d={isLeft ? 'M ' + (x + width * .014) + ' ' + y + ' L ' + (labelX - width * .006) + ' ' + y : 'M ' + (x - width * .014) + ' ' + y + ' L ' + (labelX + width * .006) + ' ' + y} fill="none" stroke="#ef393b" strokeWidth={Math.max(3, width * .0025)} />
-          <text x={labelX} y={y - height * .014} textAnchor={isLeft ? 'start' : 'end'} fill="#e83236" fontSize={Math.max(20, width * .025)} fontWeight="800">{marker.kind === 'outdoor' ? 'UNITÀ ESTERNA' : 'UNITÀ INTERNA'}</text>
+        const boxW = (marker.width || (marker.kind === 'outdoor' ? .075 : .10)) * width;
+        const boxH = (marker.height || (marker.kind === 'outdoor' ? .11 : .055)) * height;
+        const label = marker.label || (marker.kind === 'outdoor' ? 'UE' : 'UI');
+        return <g key={marker.id} className="fgas-plan-marker" transform={`translate(${x} ${y}) rotate(${marker.rotation || 0})`}>
+          <rect x={-boxW/2} y={-boxH/2} width={boxW} height={boxH} rx={2} fill="#ef393b" fillOpacity=".08" stroke="#ef393b" strokeWidth={Math.max(4, width * .003)} />
+          <text x="0" y={Math.max(7, boxH*.16)} textAnchor="middle" fill="#d71920" fontSize={Math.max(20, Math.min(boxH*.55,width*.035))} fontWeight="800">{label}</text>
         </g>;
       })}
       {editable && <rect className={'fgas-plan-hit-area' + (tool === 'eraser' ? ' is-eraser' : '')} x="0" y="0" width={width} height={height} onPointerDown={onStart} onPointerMove={onMove} onPointerUp={onFinish} onPointerCancel={onFinish} onClick={onPlace} />}
@@ -174,7 +179,7 @@ function PlanDiagram({ data, editable = false, drawing, displayImage, tool, onSt
 function PlanToolbar({ data, tool, onToolChange, canUndo, canRedo, onUndo, onRedo, onClear, onRestore, onShowOriginal, onShowScanned }) {
   const tools = [
     ['curve', 'Curva / mano libera'], ['straight', 'Linea retta'], ['dashed', 'Linea tratteggiata'], ['eraser', 'Gomma'],
-    ['indoor', 'Unità interna'], ['outdoor', 'Unità esterna'],
+    ['indoor', 'Rettangolo unità interna'], ['outdoor', 'Rettangolo unità esterna'],
   ];
   return <aside className="fgas-plan-toolbar" role="toolbar" aria-label="Strumenti planimetria">
     <strong>Strumenti</strong>
@@ -394,6 +399,7 @@ export default function FgasWorkspace({ records = [], onChange, notify }) {
   const [thresholdDraft, setThresholdDraft] = useState(128);
   const viewportRef = useRef(null);
   const signatureRefs = useRef({});
+  const declarationImportRef = useRef(null);
   const active = records.find((item) => item.id === activeId) || null;
 
   useEffect(() => {
@@ -471,6 +477,20 @@ export default function FgasWorkspace({ records = [], onChange, notify }) {
     const link = document.createElement('a');
     link.href = url; link.download = 'dati_dichiarazione_fgas.json'; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const importDeclaration = async (file) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const result = await recognizeDeclarationFile(file, setStatus);
+      const summary = Object.entries(result.fields).filter(([,v])=>v).map(([k,v])=>`${k}: ${v}`).join('\\n');
+      if (!summary) throw new Error('Non sono stati riconosciuti dati sufficienti. Verifica la qualità del documento.');
+      if (result.family === 'dico') { notify?.('Il documento sembra una DiCO: apri l’editor DiCO per importarlo.'); return; }
+      if (!window.confirm(`Dati riconosciuti (verifica prima di applicare):\\n\\n${summary}\\n\\nCampi mancanti: ${result.missing.join(', ') || 'nessuno'}\\n\\nCompilare il modello F-Gas con questi dati?`)) return;
+      patch(normalizeForm({...form,...result.fields}));
+      setStatus(`Importazione completata. Verifica i ${result.missing.length} campi mancanti o non riconosciuti.`);
+    } catch(error) { notify?.(error.message || 'Importazione non riuscita.'); }
+    finally { setBusy(false); }
   };
   const importData = async (file) => {
     if (!file) return;
@@ -558,7 +578,7 @@ export default function FgasWorkspace({ records = [], onChange, notify }) {
   const placePlanMark = (event) => {
     if (tool !== 'indoor' && tool !== 'outdoor') return;
     const point = pointerPosition(event);
-    commitPlanChange({ markers: form.markers.concat({ id: 'unit-' + Date.now(), kind: tool === 'outdoor' ? 'outdoor' : 'indoor', ...point }) });
+    commitPlanChange({ markers: form.markers.concat({ id: 'unit-' + Date.now(), kind: tool === 'outdoor' ? 'outdoor' : 'indoor', width: tool === 'outdoor' ? .075 : .10, height: tool === 'outdoor' ? .11 : .055, rotation: 0, label: tool === 'outdoor' ? 'UE' : 'UI', ...point }) });
   };
   const distanceToSegment = (point, start, end) => {
     const dx = end.x - start.x; const dy = end.y - start.y;
@@ -615,6 +635,11 @@ export default function FgasWorkspace({ records = [], onChange, notify }) {
       <div className="page-heading editor-page-heading"><div><div className="eyebrow">EDITOR F-GAS</div><h1>{active ? 'Modifica dichiarazione ' + (active.docNo || '') : 'Nuova dichiarazione F-Gas'}</h1><p>Completa il modello, carica una planimetria e controlla le quattro pagine prima di stampare.</p></div><div className="heading-actions"><button className="button button-secondary" onClick={() => setMode('archive')}>← Torna all’archivio</button><button className="button button-secondary" onClick={printDocument}>Stampa / Salva PDF</button><button className="button button-primary" onClick={saveRecord}>Salva dichiarazione</button></div></div>
       <div className="editor-layout declaration-editor-layout fgas-editor-layout">
         <div className="edit-panel declaration-edit-panel">
+          <section className="surface form-card">
+            <div className="form-card-heading"><span className="form-step">⇧</span><div><h2>Importa una dichiarazione F-Gas</h2><p>PDF o immagine: estrazione dei dati e conferma manuale prima di compilare il modello.</p></div></div>
+            <input ref={declarationImportRef} className="file-input-hidden" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={e=>{importDeclaration(e.target.files?.[0]);e.target.value='';}} />
+            <button type="button" className="button button-secondary" disabled={busy} onClick={()=>declarationImportRef.current?.click()}>{busy?'Analisi documento…':'Importa PDF o immagine'}</button>
+          </section>
           <section className="surface form-card"><div className="form-card-heading"><span className="form-step">1</span><div><h2>Riferimenti documento</h2><p>Numero e data della dichiarazione.</p></div></div><div className="form-grid two-columns"><div className="field"><label htmlFor="fgas-number">Numero dichiarazione</label><input id="fgas-number" value={form.docNo} onChange={(event) => changeField('docNo', event.target.value)} placeholder="es. 18 – 26" /></div><div className="field"><label htmlFor="fgas-date">Data di rilascio</label><input id="fgas-date" type="date" value={form.issueDate} onChange={(event) => changeField('issueDate', event.target.value)} /></div></div></section>
           <section className="surface form-card"><div className="form-card-heading"><span className="form-step">2</span><div><h2>Committente e ubicazione</h2><p>I campi partono vuoti per ogni nuovo documento.</p></div></div><div className="field"><label htmlFor="fgas-client">Cliente / committente</label><input id="fgas-client" value={form.client} onChange={(event) => changeField('client', event.target.value)} placeholder="Nome e cognome / ragione sociale" /></div><div className="form-grid two-columns"><div className="field"><label htmlFor="fgas-tax">Codice fiscale / P. IVA</label><input id="fgas-tax" value={form.taxId} onChange={(event) => changeField('taxId', event.target.value)} /></div><div className="field"><label htmlFor="fgas-owner">Proprietario (se diverso)</label><input id="fgas-owner" value={form.owner} onChange={(event) => changeField('owner', event.target.value)} /></div></div>{form.owner && <div className="field"><label htmlFor="fgas-owner-tax">Codice fiscale del proprietario</label><input id="fgas-owner-tax" value={form.ownerTaxId} onChange={(event) => changeField('ownerTaxId', event.target.value)} /></div>}<div className="field"><label htmlFor="fgas-address">Ubicazione dell’impianto</label><textarea id="fgas-address" rows={2} value={form.address} onChange={(event) => changeField('address', event.target.value)} placeholder="Via, numero, piano, CAP, Comune e provincia" /></div><div className="field"><label htmlFor="fgas-cadastral">Riferimenti catastali</label><input id="fgas-cadastral" value={form.cadastral} onChange={(event) => changeField('cadastral', event.target.value)} placeholder="Foglio, particella, subalterno" /></div><div className="field"><label htmlFor="fgas-building">Uso dell’edificio</label><select id="fgas-building" value={form.building} onChange={(event) => changeField('building', event.target.value)}><option value="">Seleziona</option>{['industriale', 'civile', 'commercio', 'altri usi'].map((value) => <option key={value}>{value}</option>)}</select></div></section>
           <section className="surface form-card"><div className="form-card-heading"><span className="form-step">3</span><div><h2>Dati dell’impianto</h2><p>Descrizione, intervento e norme tecniche da riportare.</p></div></div><div className="field"><label htmlFor="fgas-plant">Descrizione schematica</label><textarea id="fgas-plant" rows={3} value={form.plant} onChange={(event) => changeField('plant', event.target.value)} placeholder="Descrizione dell’intervento F-Gas" /></div><div className="field"><label htmlFor="fgas-intervention">Tipo di intervento</label><select id="fgas-intervention" value={form.intervention} onChange={(event) => changeField('intervention', event.target.value)}><option value="">Seleziona</option>{['nuovo impianto', 'trasformazione', 'ampliamento', 'manutenzione straordinaria', 'altro'].map((value) => <option key={value}>{value}</option>)}</select></div>{form.intervention === 'altro' && <div className="field"><label htmlFor="fgas-other">Descrivi l’intervento</label><input id="fgas-other" value={form.otherIntervention} onChange={(event) => changeField('otherIntervention', event.target.value)} /></div>}<div className="field"><label htmlFor="fgas-standards">Norme tecniche applicate</label><input id="fgas-standards" value={form.standards} onChange={(event) => changeField('standards', event.target.value)} placeholder="Verifica e indica i riferimenti applicabili" /></div><div className="field"><label>Verifiche e dichiarazioni</label><div className="decl-form-checks">{ASSERTIONS.map(([key, text]) => <label key={key}><input type="checkbox" checked={form.assertions.includes(key)} onChange={(event) => toggle('assertions', key, event.target.checked)} /><span>{text}</span></label>)}</div></div></section>
