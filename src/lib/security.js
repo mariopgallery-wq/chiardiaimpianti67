@@ -28,6 +28,14 @@ export function assertSafeImageFile(file, maxBytes, label = 'Immagine') {
   }
 }
 
+export function assertSafePlanImageFile(file, maxBytes, label = 'Planimetria') {
+  assertFileSize(file, maxBytes, label);
+  const type = String(file.type || '').toLowerCase();
+  const extension = String(file.name || '').toLowerCase().split('.').pop();
+  if (ALLOWED_IMAGE_TYPES.has(type) || ['png', 'jpg', 'jpeg', 'webp', 'heic', 'heif'].includes(extension) || ['image/heic', 'image/heif'].includes(type)) return;
+  throw new Error(`${label}: usa un file PNG, JPG, WebP o HEIC/HEIF.`);
+}
+
 export function safeImageDataUrl(value, maxBytes = FILE_LIMITS.storedImageBytes) {
   if (typeof value !== 'string' || value.length > Math.ceil(maxBytes * 4 / 3) + 128) return '';
   const match = value.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/i);
