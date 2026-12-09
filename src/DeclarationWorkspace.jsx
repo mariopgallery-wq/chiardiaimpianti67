@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './declaration.css';
 import './declaration-print.css';
+import { recognizeDeclarationFile } from './lib/declarationImport.js';
 import { assertSafeImageFile, assertImageDimensions, assertFileSize, safeImageDataUrl, FILE_LIMITS } from './lib/security.js';
 
 const LOGO_URL = './logo-chiaradia.png';
@@ -192,6 +193,7 @@ export default function DeclarationWorkspace({ records = [], onChange, notify })
   const [busy, setBusy] = useState(false);
   const viewportRef = useRef(null);
   const uploadRefs = useRef({});
+  const declarationImportRef = useRef(null);
   const active = records.find(item => item.id === activeId) || null;
   const pageCount = 3 + Math.ceil(Math.max(0, form.materials.length - 14) / 22);
 
@@ -264,6 +266,20 @@ export default function DeclarationWorkspace({ records = [], onChange, notify })
     link.href = url; link.download = 'dati_dichiarazione_chiaradia.json'; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const importDeclaration = async (file) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const result = await recognizeDeclarationFile(file, setStatus);
+      const summary = Object.entries(result.fields).filter(([,v])=>v).map(([k,v])=>`${k}: ${v}`).join('\\n');
+      if (!summary) throw new Error('Non sono stati riconosciuti dati sufficienti. Verifica la qualità del documento.');
+      if (result.family === 'fgas') { notify?.('Il documento sembra F-Gas: apri l’editor F-Gas per importarlo.'); return; }
+      if (!window.confirm(`Dati riconosciuti (verifica prima di applicare):\\n\\n${summary}\\n\\nCampi mancanti: ${result.missing.join(', ') || 'nessuno'}\\n\\nCompilare il modello DiCO con questi dati?`)) return;
+      patch(normalizeForm({...form,...result.fields}));
+      setStatus(`Importazione completata. Verifica i ${result.missing.length} campi mancanti o non riconosciuti.`);
+    } catch(error) { notify?.(error.message || 'Importazione non riuscita.'); }
+    finally { setBusy(false); }
+  };
   const importData = async (file) => {
     if (!file) return;
     try {
@@ -298,6 +314,11 @@ export default function DeclarationWorkspace({ records = [], onChange, notify })
       <div className="page-heading editor-page-heading"><div><div className="eyebrow">EDITOR DOCUMENTO</div><h1>{active ? `Modifica dichiarazione ${active.docNo || ''}` : 'Nuova dichiarazione di conformità'}</h1><p>Compila il modello e controlla l’anteprima: il PDF userà queste stesse pagine.</p></div><div className="heading-actions"><button className="button button-secondary" onClick={() => setMode('archive')}>← Torna all’archivio</button><button className="button button-secondary" onClick={printDocument}>Stampa / Salva PDF</button><button className="button button-primary" onClick={saveRecord}>Salva dichiarazione</button></div></div>
       <div className="editor-layout declaration-editor-layout">
         <div className="edit-panel declaration-edit-panel">
+          <section className="surface form-card">
+            <div className="form-card-heading"><span className="form-step">⇧</span><div><h2>Importa una DiCO esistente</h2><p>PDF o immagine: estrazione dei dati e conferma manuale prima di compilare il modello.</p></div></div>
+            <input ref={declarationImportRef} className="file-input-hidden" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={e=>{importDeclaration(e.target.files?.[0]);e.target.value='';}} />
+            <button type="button" className="button button-secondary" disabled={busy} onClick={()=>declarationImportRef.current?.click()}>{busy?'Analisi documento…':'Importa PDF o immagine'}</button>
+          </section>
           <section className="surface form-card"><div className="form-card-heading"><span className="form-step">1</span><div><h2>Riferimenti documento</h2><p>Numero e date riportati nell’intestazione e nelle firme.</p></div></div><div className="form-grid two-columns"><div className="field"><label htmlFor="decl-number">Numero dichiarazione</label><input id="decl-number" value={form.docNo} onChange={e => changeField('docNo', e.target.value)} placeholder="es. 07 – 26" /></div><div className="field"><label htmlFor="decl-date">Data di rilascio</label><input id="decl-date" type="date" value={form.issueDate} onChange={e => changeField('issueDate', e.target.value)} /></div></div></section>
           <section className="surface form-card"><div className="form-card-heading"><span className="form-step">2</span><div><h2>Committente e ubicazione</h2><p>Dati riportati nella dichiarazione.</p></div></div><div className="field"><label htmlFor="decl-client">Cliente / committente</label><input id="decl-client" value={form.client} onChange={e => changeField('client', e.target.value)} placeholder="Nome e cognome / ragione sociale" /></div><div className="field"><label htmlFor="decl-tax">Codice fiscale / P. IVA</label><input id="decl-tax" value={form.taxId} onChange={e => changeField('taxId', e.target.value)} /></div><div className="field"><label htmlFor="decl-address">Ubicazione dell’impianto</label><textarea id="decl-address" rows={2} value={form.address} onChange={e => changeField('address', e.target.value)} placeholder="Via, numero, piano, CAP, Comune e provincia" /></div><div className="field"><label htmlFor="decl-building">Uso dell’edificio</label><select id="decl-building" value={form.building} onChange={e => changeField('building', e.target.value)}><option value="">Seleziona</option>{['industriale', 'civile', 'commercio', 'altri usi'].map(value => <option key={value}>{value}</option>)}</select></div></section>
           <section className="surface form-card"><div className="form-card-heading"><span className="form-step">3</span><div><h2>Dati dell’impianto</h2><p>Descrizione e tipo di intervento.</p></div></div><div className="field"><label htmlFor="decl-plant">Impianto / descrizione</label><textarea id="decl-plant" rows={3} value={form.plant} onChange={e => changeField('plant', e.target.value)} /></div><div className="form-grid two-columns"><div className="field"><label htmlFor="decl-power">Potenza</label><input id="decl-power" value={form.power} onChange={e => changeField('power', e.target.value)} /></div><div className="field"><label htmlFor="decl-voltage">Tensione</label><input id="decl-voltage" value={form.voltage} onChange={e => changeField('voltage', e.target.value)} /></div></div><div className="field"><label htmlFor="decl-intervention">Tipo di intervento</label><select id="decl-intervention" value={form.intervention} onChange={e => changeField('intervention', e.target.value)}><option value="">Seleziona</option>{['nuovo impianto', 'trasformazione', 'ampliamento', 'manutenzione straordinaria', 'adeguamento'].map(value => <option key={value}>{value}</option>)}</select></div></section>
