@@ -128,3 +128,9 @@
   body.print-fgas-only>#fgas-print-document .fgas-section-title,body.print-fgas-only>#fgas-print-document .fgas-company-box,body.print-fgas-only>#fgas-print-document .fgas-title-box{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
   body.print-fgas-only>#fgas-print-document .fgas-fieldline>span{background-color:#fff!important;background-image:none!important;color:#252d35!important;border-bottom:.25mm solid #aeb9c4!important}
 }
+
+/* Editor-first workflow: data entry precedes the live A4 preview. */
+.declaration-editor-layout,.fgas-editor-layout{display:flex;flex-direction:column;align-items:stretch;gap:24px}
+.declaration-editor-layout>.edit-panel,.fgas-editor-layout>.edit-panel{order:1;width:100%;min-width:0}
+.declaration-editor-layout>.preview-panel,.fgas-editor-layout>.preview-panel{order:2;position:static;width:100%;min-width:0;max-height:none}
+.declaration-editor-layout .preview-panel,.fgas-editor-layout .preview-panel{overflow:visible}
