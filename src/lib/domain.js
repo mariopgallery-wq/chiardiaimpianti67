@@ -21,6 +21,10 @@ export const DEFAULT_SETTINGS = {
   defaultVat: 10,
   payment: '',
   logoData: '',
+  companyStampOriginal: '',
+  companyStampData: '',
+  companyStampWidthMm: 45,
+  companyStampHeightMm: 22,
 };
 
 export const DEFAULT_QUOTE_INTRO = [
@@ -56,6 +60,10 @@ export function normalizeDb(value) {
   // Only embedded raster images are accepted from imported backups. This prevents
   // a backup from making the browser request arbitrary remote image URLs.
   settings.logoData = safeImageDataUrl(settings.logoData, FILE_LIMITS.logoBytes);
+  settings.companyStampOriginal = safeImageDataUrl(settings.companyStampOriginal, FILE_LIMITS.storedImageBytes);
+  settings.companyStampData = safeImageDataUrl(settings.companyStampData, FILE_LIMITS.storedImageBytes);
+  settings.companyStampWidthMm = Math.max(10, Math.min(100, Number(settings.companyStampWidthMm) || 45));
+  settings.companyStampHeightMm = Math.max(5, Math.min(60, Number(settings.companyStampHeightMm) || 22));
   if (String(settings.payment || '').trim() === '70% a conferma lavoro\n30% a completamento') settings.payment = '';
   if (!settings.categoryTemplates || typeof settings.categoryTemplates !== 'object' || Array.isArray(settings.categoryTemplates)) settings.categoryTemplates = {};
   const quoteFolders = Array.isArray(d.quoteFolders) ? d.quoteFolders.filter(folder => folder && typeof folder === 'object' && !Array.isArray(folder)).map((folder, index) => ({
