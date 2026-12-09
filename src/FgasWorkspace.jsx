@@ -179,7 +179,7 @@ function PlanDiagram({ data, editable = false, drawing, displayImage, tool, onSt
 function PlanToolbar({ data, tool, onToolChange, canUndo, canRedo, onUndo, onRedo, onClear, onRestore, onShowOriginal, onShowScanned }) {
   const tools = [
     ['curve', 'Curva / mano libera'], ['straight', 'Linea retta'], ['dashed', 'Linea tratteggiata'], ['eraser', 'Gomma'],
-    ['indoor', 'Rettangolo unità interna'], ['outdoor', 'Rettangolo unità esterna'],
+    ['indoor', 'Unità interna'], ['outdoor', 'Unità esterna'],
   ];
   return <aside className="fgas-plan-toolbar" role="toolbar" aria-label="Strumenti planimetria">
     <strong>Strumenti</strong>
