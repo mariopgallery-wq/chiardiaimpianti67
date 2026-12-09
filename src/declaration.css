@@ -102,3 +102,9 @@
   body.print-declaration-only .decl-page:last-child{break-after:auto!important;page-break-after:auto!important}
   body.print-declaration-only .decl-section-title,body.print-declaration-only .decl-materials-table th{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
 }
+
+/* Editor-first workflow: data entry precedes the live A4 preview. */
+.declaration-editor-layout,.fgas-editor-layout{display:flex;flex-direction:column;align-items:stretch;gap:24px}
+.declaration-editor-layout>.edit-panel,.fgas-editor-layout>.edit-panel{order:1;width:100%;min-width:0}
+.declaration-editor-layout>.preview-panel,.fgas-editor-layout>.preview-panel{order:2;position:static;width:100%;min-width:0;max-height:none}
+.declaration-editor-layout .preview-panel,.fgas-editor-layout .preview-panel{overflow:visible}
