@@ -48,7 +48,8 @@ test('F-Gas declaration prints the complete four-page document without the scale
 test('F-Gas document number and date remain clear of the header border and page counter', async () => {
   const printStyles = await read('../src/fgas.css');
 
-  assert.match(printStyles, /\.fgas-title-box>strong\s*\{[^}]*padding:1\.35mm 12mm \.5mm 0[^}]*border-top:[^}]*line-height:1\.3/s);
+  assert.match(printStyles, /\.fgas-page-header\s*\{[^}]*height:30mm;min-height:30mm/s);
+  assert.match(printStyles, /\.fgas-title-box>strong\s*\{[^}]*margin-bottom:1\.5mm[^}]*border-top:0[^}]*line-height:1\.35/s);
   assert.match(printStyles, /\.fgas-page-index\s*\{[^}]*top:1\.2mm[^}]*bottom:auto[^}]*z-index:2[^}]*background:#fff/s);
   assert.match(printStyles, /body\.print-fgas-only>#fgas-print-document\.fgas-page-header|\.fgas-page-header\s*\{[^}]*position:relative/s);
 });
@@ -58,7 +59,7 @@ test('new F-Gas documents start without customer, installation, or sample plan d
 
   assert.match(component, /docNo: '', issueDate: '', client: '', taxId: '', address: '', owner: '', ownerTaxId: '',/);
   assert.match(component, /cadastral: '', building: '', plant: '', intervention: '', otherIntervention: '',/);
-  assert.match(component, /materials: '', planImage: '', planName: '', planWidth: 0, planHeight: 0,/);
+  assert.match(component, /materials: '', planImage: '', planOriginalImage: '', planName: '', planWidth: 0, planHeight: 0, planThreshold: 128, planDisplayOriginal: false,/);
   assert.doesNotMatch(component, /Mirenghi|MRNFRZ|Via de Rossi|P\.LLA 128|SUB\. 9/);
 });
 
@@ -68,10 +69,15 @@ test('F-Gas plans support PDF last-page import, red drawing tools, and unit mark
   assert.match(component, /const pageNumber = pdf\.numPages/);
   assert.match(component, /onPointerDown=\{onStart\}/);
   assert.match(component, /onPointerMove=\{onMove\}/);
-  assert.match(component, /tool === 'line' \? 'selected' : ''/);
-  assert.match(component, /tool === 'dashed' \? 'selected' : ''/);
-  assert.match(component, /tool === 'indoor' \? 'selected' : ''/);
-  assert.match(component, /tool === 'outdoor' \? 'selected' : ''/);
+  assert.match(component, /\['curve', 'Curva \/ mano libera'\]/);
+  assert.match(component, /\['straight', 'Linea retta'\]/);
+  assert.match(component, /\['dashed', 'Linea tratteggiata'\]/);
+  assert.match(component, /\['indoor', 'Unità interna'\]/);
+  assert.match(component, /\['outdoor', 'Unità esterna'\]/);
+  assert.match(component, /tool === 'eraser'/);
+  assert.match(component, /planUndoStack/);
+  assert.match(component, /planRedoStack/);
+  assert.match(component, /restorePlanOriginal/);
   assert.match(component, /strokeDasharray=\{(?:stroke|drawing)\.dashed/);
 });
 
