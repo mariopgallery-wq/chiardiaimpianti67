@@ -563,32 +563,35 @@ export default function FgasWorkspace({ records = [], onChange, notify }) {
     finally { setBusy(false); }
   };
   const pointerPosition = (event) => {
-    const svg = event.currentTarget.ownerSVGElement || event.currentTarget;
-    const point = svg.createSVGPoint();
-    point.x = event.clientX; point.y = event.clientY;
-    const local = point.matrixTransform(svg.getScreenCTM().inverse());
+    // Convert viewport coordinates to the SVG viewBox using its rendered bounds.
+    // This remains correct when the preview is scaled by the document zoom on desktop,
+    // or resized by Safari on iPad/iPhone. Then invert the plan's own zoom/pan.
+    const svg = event.currentTarget?.ownerSVGElement || event.currentTarget;
+    const bounds = svg.getBoundingClientRect();
     const width = Math.max(1, form.planWidth || 1200);
     const height = Math.max(1, form.planHeight || 900);
-    const x = (local.x - planPan.x - width/2) / planZoom + width/2;
-    const y = (local.y - planPan.y - height/2) / planZoom + height/2;
-    return { x: clamp(x / width), y: clamp(y / height) };
+    const viewX = ((event.clientX - bounds.left) / Math.max(1, bounds.width)) * width;
+    const viewY = ((event.clientY - bounds.top) / Math.max(1, bounds.height)) * height;
+    const x = (viewX - planPan.x - width / 2) / planZoom + width / 2;
+    const y = (viewY - planPan.y - height / 2) / planZoom + height / 2;
+    return { x: Math.max(0, Math.min(1, x / width)), y: Math.max(0, Math.min(1, y / height)) };
   };
   const beginDrawing = (event) => {
     if (tool === 'hand') {
       event.preventDefault();
-      event.currentTarget.setPointerCapture?.(event.pointerId);
+      (event.currentTarget.ownerSVGElement || event.currentTarget).setPointerCapture?.(event.pointerId);
       interactionRef.current = { type: 'pan', clientX: event.clientX, clientY: event.clientY, pan: { ...planPan } };
       return;
     }
     if (tool === 'eraser') {
       event.preventDefault();
-      event.currentTarget.setPointerCapture?.(event.pointerId);
+      (event.currentTarget.ownerSVGElement || event.currentTarget).setPointerCapture?.(event.pointerId);
       erasePlanAt(event);
       return;
     }
     if (!['straight', 'dashed', 'curve'].includes(tool)) return;
     event.preventDefault();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    (event.currentTarget.ownerSVGElement || event.currentTarget).setPointerCapture?.(event.pointerId);
     const point = pointerPosition(event);
     setDrawing({ id: 'stroke-' + Date.now(), kind: tool, dashed: tool === 'dashed', points: [point] });
   };
@@ -602,11 +605,11 @@ export default function FgasWorkspace({ records = [], onChange, notify }) {
       const start = interactionRef.current;
       const point = pointerPosition(event);
       const dx = point.x - start.point.x, dy = point.y - start.point.y;
-      if (start.type === 'move' && start.kind === 'marker') setForm(normalizeForm({ ...form, markers: form.markers.map((item) => item.id === start.id ? { ...item, x: clamp(start.original.x + dx), y: clamp(start.original.y + dy) } : item) }));
-      if (start.type === 'move' && start.kind === 'annotation') setForm(normalizeForm({ ...form, annotations: form.annotations.map((item) => item.id === start.id ? { ...item, x: clamp(start.original.x + dx), y: clamp(start.original.y + dy) } : item) }));
-      if (start.type === 'move' && start.kind === 'stroke') setForm(normalizeForm({ ...form, strokes: form.strokes.map((item) => item.id === start.id ? { ...item, points: item.points.map((point) => ({ x: clamp(point.x + dx), y: clamp(point.y + dy) })) } : item) }));
+      if (start.type === 'move' && start.kind === 'marker') setForm((current) => normalizeForm({ ...current, markers: current.markers.map((item) => item.id === start.id ? { ...item, x: Math.max(0, Math.min(1, start.original.x + dx)), y: Math.max(0, Math.min(1, start.original.y + dy)) } : item) }));
+      if (start.type === 'move' && start.kind === 'annotation') setForm((current) => normalizeForm({ ...current, annotations: current.annotations.map((item) => item.id === start.id ? { ...item, x: Math.max(0, Math.min(1, start.original.x + dx)), y: Math.max(0, Math.min(1, start.original.y + dy)) } : item) }));
+      if (start.type === 'move' && start.kind === 'stroke') setForm((current) => normalizeForm({ ...current, strokes: current.strokes.map((item) => item.id === start.id ? { ...item, points: item.points.map((point) => ({ x: Math.max(0, Math.min(1, point.x + dx)), y: Math.max(0, Math.min(1, point.y + dy)) })) } : item) }));
       if (start.type === 'resize-text') setForm(normalizeForm({ ...form, annotations: form.annotations.map((item) => item.id === start.id ? { ...item, fontSize: Math.max(8, Math.min(48, start.original.fontSize + dx * 100)) } : item) }));
-      if (start.type === 'resize' && start.kind === 'marker') setForm(normalizeForm({ ...form, markers: form.markers.map((item) => item.id === start.id ? { ...item, width: Math.max(.02, Math.min(.35, start.original.width + dx)), height: Math.max(.02, Math.min(.35, start.original.height + dy)) } : item) }));
+      if (start.type === 'resize' && start.kind === 'marker') setForm((current) => normalizeForm({ ...current, markers: current.markers.map((item) => item.id === start.id ? { ...item, width: Math.max(.02, Math.min(.35, start.original.width + dx)), height: Math.max(.02, Math.min(.35, start.original.height + dy)) } : item) }));
       return;
     }
     if (!drawing) {
@@ -647,7 +650,7 @@ export default function FgasWorkspace({ records = [], onChange, notify }) {
     if (!item) return;
     const type = kind === 'resize' ? 'resize' : kind === 'resize-text' ? 'resize-text' : 'move';
     interactionRef.current = { type, id, kind: kind === 'resize' ? 'marker' : kind === 'resize-text' ? 'annotation' : kind, point: pointerPosition(event), original: { x: item.x, y: item.y, width: item.width, height: item.height, fontSize: item.fontSize || 16 }, before: snapshotPlan() };
-    event.currentTarget.ownerSVGElement?.setPointerCapture?.(event.pointerId);
+    (event.currentTarget.ownerSVGElement || event.currentTarget).setPointerCapture?.(event.pointerId);
   };
   const addPlanText = (event) => {
     if (tool !== 'text') return;
