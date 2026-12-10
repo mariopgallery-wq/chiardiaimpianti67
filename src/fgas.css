@@ -134,3 +134,22 @@
 .declaration-editor-layout>.edit-panel,.fgas-editor-layout>.edit-panel{order:1;width:100%;min-width:0}
 .declaration-editor-layout>.preview-panel,.fgas-editor-layout>.preview-panel{order:2;position:static;width:100%;min-width:0;max-height:none}
 .declaration-editor-layout .preview-panel,.fgas-editor-layout .preview-panel{overflow:visible}
+
+/* F-Gas plan editor: selectable objects and predictable touch interaction. */
+.fgas-plan-svg{overflow:hidden;touch-action:none;user-select:none}
+.fgas-plan-marker,.fgas-plan-text{cursor:grab;pointer-events:all}
+.fgas-plan-marker:active,.fgas-plan-text:active{cursor:grabbing}
+.fgas-plan-marker.is-selected>rect:first-child{stroke:#155eef;stroke-width:7}
+.fgas-plan-text.is-selected text{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
+.fgas-plan-hit-area{pointer-events:all}
+.fgas-plan-toolbar{max-height:100%;overflow:auto}
+.fgas-plan-page>.fgas-page-header{flex:0 0 30mm}
+@media print{
+  .fgas-plan-page>.fgas-page-header{display:grid!important}
+  .fgas-plan-marker,.fgas-plan-text{cursor:default}
+}
+
+/* Reserve predictable room for the shared header on the plan sheet. */
+.fgas-plan-editor-layout{max-height:165mm!important;min-height:125mm}
+.fgas-plan-wrap{max-height:165mm!important}
+@media print{.fgas-plan-editor-layout{max-height:165mm!important}.fgas-plan-wrap{max-height:165mm!important}}
