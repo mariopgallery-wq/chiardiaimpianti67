@@ -1,4 +1,4 @@
-[IMPLEMENTAZIONE-DICO-FGAS.md](https://github.com/user-attachments/files/36129978/IMPLEMENTAZIONE-DICO-FGAS.md)
+[IMPLEMENTAZIONE-DICO-FGAS.md](https://github.com/user-attachments/files/36130789/IMPLEMENTAZIONE-DICO-FGAS.md)
 # Revisione DiCO / F-Gas
 
 ## Modifiche incluse nell'archivio aggiornato
@@ -22,3 +22,9 @@
 ## Verifiche eseguite
 - Suite automatica Node.js: 110 test superati, 0 falliti.
 - Build Vite e prova di stampa PDF in browser: non eseguiti in questa sessione perché le dipendenze Node non sono installate nell'ambiente di verifica.
+
+## Correzione successiva: drag libero e dispositivi touch
+- Coordinate del puntatore calcolate dai limiti effettivi dell'SVG renderizzato, poi trasformate inversamente per zoom e pan. Il movimento usa delta X e delta Y indipendenti.
+- Pointer capture sul root SVG per mantenere il trascinamento anche quando il dito/cursore esce temporaneamente dal simbolo.
+- Layout strumenti adattivo fino a 1100 px: toolbar spostata sotto la planimetria su iPad/tablet e smartphone, senza dipendere dal breakpoint telefonico stretto.
+- Test di regressione dedicati alla conversione delle coordinate su entrambi gli assi e alla visibilità responsive.
