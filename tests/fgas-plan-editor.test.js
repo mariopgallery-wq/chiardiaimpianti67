@@ -28,3 +28,18 @@ test('all four F-Gas pages share the same company header and print-safe plan dim
   assert.match(workspace, /FgasHeader data=\{data\} page=\{4\} total=\{4\}/);
   assert.match(styles, /\.fgas-plan-editor-layout\{max-height:165mm!important/);
 });
+
+test('F-Gas plan drag converts both screen axes through the responsive SVG bounds and viewport transform', () => {
+  assert.match(workspace, /getBoundingClientRect\(\)/);
+  assert.match(workspace, /event\.clientX - bounds\.left/);
+  assert.match(workspace, /event\.clientY - bounds\.top/);
+  assert.match(workspace, /start\.original\.x \+ dx/);
+  assert.match(workspace, /start\.original\.y \+ dy/);
+  assert.match(workspace, /setPointerCapture/);
+});
+
+test('F-Gas plan toolbar is available on iPad/tablet widths and mobile widths', () => {
+  assert.match(styles, /@media\s*\(max-width:\s*1100px\)/);
+  assert.match(styles, /\.fgas-mobile-plan-toolbar\s*\{\s*display:\s*block\s*!important/);
+  assert.match(styles, /\.fgas-mobile-plan-toolbar \.fgas-plan-toolbar\s*\{\s*display:\s*grid\s*!important/);
+});
