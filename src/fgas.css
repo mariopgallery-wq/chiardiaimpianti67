@@ -112,7 +112,7 @@
 .fgas-legend-dashed{border-top-style:dashed}
 .fgas-legend-unit{width:4mm;height:3mm;border:0;background:#ef393b}
 @media(max-width:1100px){.fgas-editor-layout{grid-template-columns:minmax(0,1fr) minmax(320px,.82fr);gap:12px}.fgas-signature-upload{grid-template-columns:1fr}}
-@media(max-width:820px){.fgas-editor-layout{grid-template-columns:1fr}.fgas-editor-layout .fgas-preview-panel{position:static;grid-row:1}.fgas-editor-layout .fgas-preview-viewport{max-height:72vh;min-height:420px}.fgas-signature-upload{grid-template-columns:1fr}.fgas-date-row{display:grid;gap:2mm}.fgas-plan-toolbar{display:none}.fgas-mobile-plan-toolbar{display:block}.fgas-mobile-plan-toolbar .fgas-plan-toolbar{display:grid;width:auto;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px;border-radius:8px}.fgas-mobile-plan-toolbar .fgas-plan-toolbar>strong,.fgas-mobile-plan-toolbar .fgas-toolbar-divider{grid-column:1/-1}.fgas-mobile-plan-toolbar .fgas-plan-toolbar>strong{font-size:11px}.fgas-mobile-plan-toolbar .fgas-plan-toolbar>button{min-height:38px;padding:8px;font:12px/1.25 Arial,Helvetica,sans-serif}}
+@media(max-width:1100px){.fgas-editor-layout{grid-template-columns:1fr}.fgas-editor-layout .fgas-preview-panel{position:static;grid-row:1}.fgas-editor-layout .fgas-preview-viewport{max-height:72vh;min-height:420px}.fgas-signature-upload{grid-template-columns:1fr}.fgas-date-row{display:grid;gap:2mm}.fgas-plan-toolbar{display:none}.fgas-mobile-plan-toolbar{display:block}.fgas-mobile-plan-toolbar .fgas-plan-toolbar{display:grid;width:auto;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px;border-radius:8px}.fgas-mobile-plan-toolbar .fgas-plan-toolbar>strong,.fgas-mobile-plan-toolbar .fgas-toolbar-divider{grid-column:1/-1}.fgas-mobile-plan-toolbar .fgas-plan-toolbar>strong{font-size:11px}.fgas-mobile-plan-toolbar .fgas-plan-toolbar>button{min-height:38px;padding:8px;font:12px/1.25 Arial,Helvetica,sans-serif}}
 @media print{
   @page fgasPage{size:A4 portrait;margin:0}
   body.print-fgas-only>#root{display:none!important}
@@ -153,3 +153,18 @@
 .fgas-plan-editor-layout{max-height:165mm!important;min-height:125mm}
 .fgas-plan-wrap{max-height:165mm!important}
 @media print{.fgas-plan-editor-layout{max-height:165mm!important}.fgas-plan-wrap{max-height:165mm!important}}
+
+/* Responsive F-Gas plan editor: show controls on iPad and narrow laptops as well as phones. */
+@media (max-width: 1100px) {
+  .fgas-plan-editor-layout { grid-template-columns: minmax(0, 1fr) !important; max-height: none !important; min-height: 0 !important; }
+  .fgas-plan-wrap { min-height: min(68vh, 620px) !important; max-height: none !important; height: auto !important; }
+  .fgas-plan-toolbar { display: none !important; }
+  .fgas-mobile-plan-toolbar { display: block !important; width: 100%; margin-top: 12px; }
+  .fgas-mobile-plan-toolbar .fgas-plan-toolbar { display: grid !important; width: 100% !important; max-height: none !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px; }
+  .fgas-mobile-plan-toolbar .fgas-plan-toolbar > strong,
+  .fgas-mobile-plan-toolbar .fgas-toolbar-divider { grid-column: 1 / -1; }
+  .fgas-mobile-plan-toolbar .fgas-plan-toolbar > button { min-height: 42px; font-size: 13px; }
+}
+.fgas-plan-svg { touch-action: none !important; -webkit-user-select: none; user-select: none; }
+.fgas-plan-marker, .fgas-plan-text, .fgas-plan-marker *, .fgas-plan-text * { pointer-events: all; }
+.fgas-plan-hit-area { touch-action: none !important; }
