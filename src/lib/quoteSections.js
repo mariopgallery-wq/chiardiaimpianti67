@@ -1,4 +1,4 @@
-const DEFAULT_FORMAT = Object.freeze({ fontSize: 11, bold: false, italic: false, underline: false, align: 'left' });
+const DEFAULT_FORMAT = Object.freeze({ fontSize: 11, bold: false, italic: false, underline: false, align: 'left', bulletList: false, lineSpacing: 1.4, listSpacing: 4 });
 const ALIGNMENTS = new Set(['left', 'center', 'right', 'justify']);
 
 export function normalizeTextFormat(value = {}) {
@@ -10,6 +10,9 @@ export function normalizeTextFormat(value = {}) {
     italic: source.italic === true,
     underline: source.underline === true,
     align: ALIGNMENTS.has(source.align) ? source.align : DEFAULT_FORMAT.align,
+    bulletList: source.bulletList === true,
+    lineSpacing: Number.isFinite(Number(source.lineSpacing)) ? Math.max(1, Math.min(2, Number(source.lineSpacing))) : DEFAULT_FORMAT.lineSpacing,
+    listSpacing: Number.isFinite(Number(source.listSpacing)) ? Math.max(0, Math.min(16, Number(source.listSpacing))) : DEFAULT_FORMAT.listSpacing,
   };
 }
 
