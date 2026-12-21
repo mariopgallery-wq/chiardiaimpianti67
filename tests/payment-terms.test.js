@@ -14,14 +14,23 @@ test('quote editor offers the three payment schedules and preserves custom terms
   assert.match(app, /onChange=\{value => updateDraft\('payment', value\)\}/);
 });
 
-test('empty default closing field and user-entered terms are carried into both quote document outputs', async () => {
+test('empty default condition fields are carried into both quote document outputs', async () => {
   const app = await read('../src/App.jsx');
   const document = await read('../src/features/quotes/QuoteDocument.jsx');
   const sharePdf = await read('../src/lib/shareQuotePdf.js');
   const domain = await read('../src/lib/domain.js');
 
   assert.match(domain, /closing: ''/);
-  assert.match(app, /id="q-closing" label="Condizioni generali ed esclusioni"/);
-  assert.match(document, /String\(draft\.closing \|\| ''\)\.split\('\\n'\)/);
-  assert.match(sharePdf, /quote\.closing/);
+  assert.match(domain, /exclusions: ''/);
+  assert.match(domain, /executionTime: ''/);
+  assert.match(domain, /notes: ''/);
+  assert.match(app, /id="q-exclusions" label="Esclusioni"/);
+  assert.match(app, /id="q-execution-time" label="Tempi di esecuzione"/);
+  assert.match(app, /id="q-notes" label="Note"/);
+  assert.match(document, /label: 'Esclusioni', value: draft\.exclusions/);
+  assert.match(document, /label: 'Tempi di esecuzione', value: draft\.executionTime/);
+  assert.match(document, /label: 'Modalità di pagamento', value: draft\.payment/);
+  assert.match(sharePdf, /value: quote\.exclusions/);
+  assert.match(sharePdf, /value: quote\.executionTime/);
+  assert.match(sharePdf, /value: quote\.payment/);
 });
