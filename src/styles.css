@@ -735,7 +735,7 @@ img { max-width:100%; }
 .quote-model-signatures > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .quote-model-signatures strong { min-height: 17px; font-size: 12px; }
 .quote-model-signatures span { color: #687284; font-size: 11px; }
-.quote-model-signature-line { height: 30px; border-bottom: 1px solid #656b74; }
+.quote-model-signature-line { width: 90mm; max-width: 100%; height: 30px; border-bottom: 1px solid #656b74; }
 .quote-model-page-footer { display: none; }
 
 .quote-content-card > .rich-text-field { margin: 0 0 14px; }
@@ -752,6 +752,10 @@ img { max-width:100%; }
 .rich-format-option { display: inline-flex; align-items: center; gap: 4px; color: #647083; font-size: 9px; font-weight: 700; }
 .rich-format-option select { min-width: 56px; height: 29px; padding: 3px 5px; border: 1px solid #d8deea; border-radius: 6px; color: #253148; background: #fff; font-size: 10px; }
 .rich-format-hint { display: block; color: #667287; font-size: 9px; line-height: 1.35; }
+.quote-condition-visibility { display: flex; flex-direction: row; align-items: center; gap: 6px; margin: -1px 0 9px; color: #657187; font-size: 10px; font-weight: 600; cursor: pointer; }
+.quote-condition-visibility input { width: 14px; height: 14px; margin: 0; accent-color: #19286f; }
+.field .quote-condition-visibility { display: flex; flex-direction: row; align-items: center; gap: 6px; margin: 5px 0 0; font-size: 10px; }
+.field .quote-condition-visibility input { flex: 0 0 14px; width: 14px; height: 14px; margin: 0; }
 .rich-text-control { width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 10px; border: 1px solid #dce2ed; border-radius: 8px; color: #182338; background: #fff; line-height: 1.4; }
 .rich-text-field.is-compact { flex: 1; }
 .rich-text-field.is-compact > label { font-size: 10px; }
@@ -774,6 +778,11 @@ img { max-width:100%; }
 .quote-group-editor-heading { display: flex; align-items: flex-end; gap: 7px; margin-bottom: 8px; }
 .quote-item-editor { display: flex; align-items: flex-start; gap: 9px; padding: 10px 0; border-bottom: 1px solid #e3e7ed; }
 .quote-item-editor-copy { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 8px; }
+.quote-item-editor.is-dragging { opacity: .62; background: #f3f6fc; outline: 2px dashed #547bbd; outline-offset: 3px; border-radius: 8px; }
+.quote-item-drag-handle { width: 27px; height: 27px; flex: 0 0 27px; display: inline-flex; align-items: center; justify-content: center; margin-top: 0; padding: 0; border: 0; border-radius: 7px; color: #64738a; background: #edf2fb; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.quote-item-drag-handle:hover { color: #294d91; background: #dfe8fb; }
+.quote-item-drag-handle:active { cursor: grabbing; background: #d5e1f8; }
+.quote-item-drag-handle:focus-visible { outline: 2px solid #547bbd; outline-offset: 2px; }
 .quote-item-number { width: 22px; height: 22px; margin-top: 21px; color: #253148; background: #f0f3f8; }
 .quote-item-text-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .quote-item-editor-fields { flex: 0 0 155px; display: grid; grid-template-columns: 60px 1fr; align-items: end; gap: 7px; }
@@ -1009,6 +1018,7 @@ img { max-width:100%; }
   #quote-document .quote-model-signatures strong { font-size: 9pt !important; }
   #quote-document .quote-model-signatures span { font-size: 8pt !important; }
   #quote-document .quote-model-signature-line { height: 8mm !important; }
+  #quote-document .quote-model-signature-line { width: 90mm !important; max-width: 100% !important; }
   #quote-document .quote-model-page-footer { display: none !important; }
   .rich-text-toolbar { display: none !important; }
 }
