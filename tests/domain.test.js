@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-  CATEGORIES, DEFAULT_SETTINGS, DEFAULT_QUOTE_INTRO, DEFAULT_QUOTE_CLOSING, PAYMENT_TERM_OPTIONS, defaultDb, normalizeDb, calcTotal,
+  CATEGORIES, DEFAULT_SETTINGS, PAYMENT_TERM_OPTIONS, defaultDb, normalizeDb, calcTotal,
   quoteNumber, newDraft, escapeName, formatDate, money, quoteWorkSummary,
 } from '../src/lib/domain.js';
 
-test('default workspace contains all six sectors and company settings', () => {
+test('default workspace contains a neutral general category and company settings', () => {
   const db = defaultDb();
-  assert.equal(CATEGORIES.length, 6);
+  assert.equal(CATEGORIES.length, 7);
+  assert.equal(CATEGORIES[0], 'Generale');
   assert.deepEqual(db.quotes, []);
   assert.deepEqual(db.items, []);
   assert.deepEqual(db.clients, []);
@@ -18,25 +19,25 @@ test('default workspace contains all six sectors and company settings', () => {
   assert.equal(db.settings.defaultVat, 10);
 });
 
-test('new draft starts with an empty optional quantity field', () => {
+test('new draft starts with no preset sections or sample text', () => {
   const draft = newDraft(defaultDb());
   assert.equal(draft.lines[0].quantity, '');
-  assert.equal(draft.intro, DEFAULT_QUOTE_INTRO);
-  assert.match(draft.intro, /Si precisa quanto segue:\n- La valutazione è stata fatta/);
-  assert.match(draft.intro, /sopralluogo effettuato con il committente/);
-  assert.match(draft.intro, /elencati in lista\.\nIl preventivo include:/);
+  assert.equal(draft.intro, '');
+  assert.equal(draft.closing, '');
+  assert.deepEqual(draft.sections, []);
+  assert.equal(draft.category, 'Generale');
+  assert.equal(draft.validityDays, 30);
 });
 
-test('new quotes include editable standard closing notes and the three payment schedules', () => {
+test('new quotes have no sample closing text and keep the three payment schedules editable', () => {
   const draft = newDraft(defaultDb());
-  assert.equal(draft.closing, DEFAULT_QUOTE_CLOSING);
-  assert.equal(DEFAULT_QUOTE_CLOSING, "Installazione dell'impianto a regola d'arte.\nLa ditta installatrice si impegna a rilasciare a fine lavori e saldo di essi, la dichiarazione di conformità dell’impianto.");
+  assert.equal(draft.closing, '');
   assert.deepEqual(PAYMENT_TERM_OPTIONS.map(option => option.value), [
     '50% a conferma lavoro\n50% a fine lavori',
     '40% a conferma lavoro\n40% a fine lavori\n20% per il collaudo',
     '70% a conferma lavoro\n30% a fine lavori',
   ]);
-  assert.equal(normalizeDb({ quotes: [{ id: 'existing', closing: draft.closing, payment: PAYMENT_TERM_OPTIONS[1].value }] }).quotes[0].closing, DEFAULT_QUOTE_CLOSING);
+  assert.equal(normalizeDb({ quotes: [{ id: 'existing', closing: draft.closing, payment: PAYMENT_TERM_OPTIONS[1].value }] }).quotes[0].closing, '');
   assert.equal(normalizeDb({ quotes: [{ id: 'existing', closing: draft.closing, payment: PAYMENT_TERM_OPTIONS[1].value }] }).quotes[0].payment, PAYMENT_TERM_OPTIONS[1].value);
 });
 
@@ -190,90 +191,58 @@ test('normalization ignores malformed trash entries but keeps valid workspace da
 });
 
 
-test('every quote line shows catalog and saved-quote suggestions only from the selected category', async () => {
+test('catalog suggestions remain filtered by archive category inside the structured editor', async () => {
   const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const editor = await readFile(new URL('../src/features/quotes/QuoteSectionsEditor.jsx', import.meta.url), 'utf8');
   const start = app.indexOf('const editorCatalogItems = useMemo');
   const end = app.indexOf('const clientItems', start);
   assert.ok(start >= 0 && end > start);
   const catalog = app.slice(start, end);
-  assert.match(catalog, /Array\.isArray\(db\.items\)/);
   assert.match(catalog, /item\.cat === category/);
-  assert.match(catalog, /Array\.isArray\(db\.quotes\)/);
   assert.match(catalog, /quote\.category === category/);
-  assert.match(catalog, /Array\.isArray\(quote\.lines\)/);
-  assert.match(catalog, /\[db\.items, db\.quotes, draft\?\.category\]/);
-  const rowStart = app.indexOf('draft.lines.map((line, index)');
-  const rowEnd = app.indexOf('line-items-heading extra-line-items-heading', rowStart);
-  assert.ok(rowStart >= 0 && rowEnd > rowStart);
-  const row = app.slice(rowStart, rowEnd);
-  assert.match(row, /const options = editorCatalogItems/);
-  assert.match(row, /<select className="insert-suggestion"/);
-  assert.match(row, /Inserisci dal catalogo…/);
-  assert.match(row, /Catalogo vuoto/);
-  assert.match(row, /options\.map\(item => <option/);
-  assert.doesNotMatch(row, /\{options\.length > 0 && <select/);
+  assert.match(app, /catalogItems=\{editorCatalogItems\}/);
+  assert.match(editor, /catalogItems\.length > 0/);
+  assert.match(editor, /catalogItems\.map\(entry =>/);
 });
 
-test('quote editor exposes three distinct optional customer contact fields', async () => {
+test('quote editor exposes separately formatted optional customer contact fields', async () => {
   const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
   const start = app.indexOf('<div className="client-contact-heading">');
   const end = app.indexOf('</section>', start);
   assert.ok(start >= 0 && end > start);
   const contacts = app.slice(start, end);
-  assert.match(contacts, /id="q-phone" type="tel"/);
-  assert.match(contacts, /id="q-email" type="email"/);
-  assert.match(contacts, /id="q-pec" type="email"/);
-  assert.match(contacts, /facoltativo/);
+  for (const field of ['phone', 'email', 'pec']) assert.match(contacts, new RegExp(`id="q-${field}"`));
+  assert.match(contacts, /inputProps=\{\{ type: 'tel'/);
+  assert.match(contacts, /inputProps=\{\{ type: 'email'/);
+  assert.match(contacts, /Facoltativi/);
 });
 
-test('each non-empty activity is rendered in the quote description table with safe page breaks', async () => {
+test('each non-empty activity is rendered in the quote model with safe page breaks', async () => {
   const document = await readFile(new URL('../src/features/quotes/QuoteDocument.jsx', import.meta.url), 'utf8');
   const css = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
-  assert.match(document, /return <table key=\{tableKey\} className=\{`quote-work-table/);
-  assert.match(document, /renderWorkTable\(visibleLines, 'main-work-table', true\)/);
-  assert.match(document, /renderWorkTable\(visibleExtraLines, 'extra-work-table'\)/);
-  assert.match(document, /<th scope="col">Descrizione<\/th>/);
-  assert.match(document, /<td className="quote-work-description">\{line\.desc\}<\/td>/);
-  assert.match(css, /\.quote-work-table tbody tr\s*\{[^}]*break-inside:\s*avoid/s);
+  assert.match(document, /\(group\.items \|\| \[\]\)\.map\(\(item, itemIndex\)/);
+  assert.match(document, /className="quote-model-item-title"/);
+  assert.match(document, /className="quote-model-item-description"/);
+  assert.match(css, /\.quote-model-item\s*\{[^}]*break-inside:\s*avoid-page/s);
   const printStyles = css.slice(css.lastIndexOf('@media print'));
-  assert.match(printStyles, /\.quote-work-table tbody tr\s*\{[^}]*page-break-inside:\s*avoid/s);
-  assert.match(printStyles, /\.quote-work-table thead\s*\{[^}]*display:\s*table-header-group/s);
+  assert.match(printStyles, /\.quote-model-item\s*\{[^}]*page-break-inside:\s*avoid/s);
 });
 
-test('editor provides a per-activity eye control that toggles printed price visibility', async () => {
-  const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  const rowStart = app.indexOf('<div className="description-lines">');
-  const rowEnd = app.indexOf('line-items-heading extra-line-items-heading', rowStart);
-  assert.ok(rowStart >= 0 && rowEnd > rowStart);
-  const row = app.slice(rowStart, rowEnd);
-  assert.match(row, /aria-pressed=\{line\.showPrice === true\}/);
-  assert.match(row, /item\.showPrice!==true/);
-  assert.match(row, /<Eye size=\{16\}\/>/);
-  assert.match(row, /<EyeOff size=\{16\}\/>/);
-  assert.match(row, /Prezzo €/);
-  assert.match(row, /showPrice:item\.showPrice!==true/);
+test('editor provides a per-item switch for printing its amount', async () => {
+  const editor = await readFile(new URL('../src/features/quotes/QuoteSectionsEditor.jsx', import.meta.url), 'utf8');
+  const document = await readFile(new URL('../src/features/quotes/QuoteDocument.jsx', import.meta.url), 'utf8');
+  assert.match(editor, /type="checkbox" checked=\{item\.showPrice === true\}/);
+  assert.match(editor, /showPrice: event\.target\.checked/);
+  assert.match(document, /item\.showPrice === true/);
 });
 
-test('the numbered activity handle supports deliberate long-press drag and keyboard reordering', async () => {
-  const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  const start = app.indexOf('const startLineDrag = (event, id) => {');
-  const move = app.indexOf('const moveLineDrag = (event) => {', start);
-  const end = app.indexOf('const moveLineByKeyboard', move);
-  assert.ok(start >= 0 && move > start && end > move);
-  const gesture = app.slice(start, end);
-  assert.match(gesture, /setPointerCapture\?\.\(pointerId\)/);
-  assert.match(gesture, /}, 380\)/);
-  assert.match(gesture, /elementFromPoint\(event\.clientX, event\.clientY\)/);
-  const handleStart = app.indexOf('className="description-bullet description-drag-handle"');
-  const handleEnd = app.indexOf('</button>', handleStart);
-  const handle = app.slice(handleStart, handleEnd);
-  assert.match(handle, /onPointerDown=\{e => startLineDrag\(e, line\.id\)\}/);
-  assert.match(handle, /onPointerMove=\{moveLineDrag\}/);
-  assert.match(handle, /onLostPointerCapture=\{finishLineDrag\}/);
-  assert.match(handle, /moveLineByKeyboard\(line\.id, -1\)/);
-  const textareaStart = app.indexOf('aria-label={`Descrizione lavoro ${index + 1}`}');
-  const textareaEnd = app.indexOf('/>', textareaStart);
-  assert.doesNotMatch(app.slice(textareaStart, textareaEnd), /onPointerDown|startLineDrag/);
+test('section editor exposes controls to add and remove document groups and items', async () => {
+  const editor = await readFile(new URL('../src/features/quotes/QuoteSectionsEditor.jsx', import.meta.url), 'utf8');
+  assert.match(editor, /Aggiungi sezione/);
+  assert.match(editor, /Aggiungi sottosezione/);
+  assert.match(editor, /Aggiungi voce/);
+  assert.match(editor, /Rimuovi sezione/);
+  assert.match(editor, /Rimuovi voce/);
 });
 
 test('ordinary navigation preserves the draft and shows a resume control outside the editor', async () => {
@@ -323,12 +292,11 @@ test('starting a second quote or duplicate from another section asks before repl
 });
 
 
-test('print header shows IMPORTO only when at least one line price is enabled and valid', async () => {
+test('print item shows its amount when enabled and retains a blank price line otherwise', async () => {
   const document = await readFile(new URL('../src/features/quotes/QuoteDocument.jsx', import.meta.url), 'utf8');
-  assert.match(document, /const hasVisiblePrice = rows\.some/);
-  assert.match(document, /line\.showPrice === true && value !== null && value !== '' && Number\.isFinite\(Number\(value\)\)/);
-  assert.match(document, /\{hasVisiblePrice && <th scope="col" className="quote-price-heading">Prezzo<\/th>\}/);
-  assert.match(document, /hasVisiblePrice && <td className="quote-work-price">/);
+  assert.match(document, /item\.showPrice === true && value !== null && value !== '' && Number\.isFinite\(Number\(value\)\)/);
+  assert.match(document, /price \|\| '€'/);
+  assert.match(document, /quote-model-item-price/);
 });
 
 test('quote folders and folder assignments survive workspace normalization', () => {
@@ -357,18 +325,16 @@ test('archive quote rows can be dragged into named folders and the unassigned ar
   assert.match(app, /setHistoryFolderFilter\(nextFolderId \|\| NO_FOLDER\)/);
 });
 
-test('additional work rows are editable, saved, normalized and shown in the printed document table', async () => {
+test('optional work sections are editable, saved, normalized and printed after regular sections', async () => {
   const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
   const document = await readFile(new URL('../src/features/quotes/QuoteDocument.jsx', import.meta.url), 'utf8');
+  const editor = await readFile(new URL('../src/features/quotes/QuoteSectionsEditor.jsx', import.meta.url), 'utf8');
   const domain = await readFile(new URL('../src/lib/domain.js', import.meta.url), 'utf8');
-  assert.match(app, /const addExtraLine =/);
-  assert.match(app, /extraLines: \(draft\.extraLines \|\| \[\]\)\.map/);
-  assert.match(document, /Modifiche e lavorazioni aggiuntive/);
-  assert.match(app, /extra-internal-price-/);
-  assert.match(document, /renderWorkTable\(visibleExtraLines, 'extra-work-table'\)/);
+  assert.match(editor, /Aggiungi extra/);
+  assert.match(app, /extraLines: flatRows\.filter\(line => line\.optional\)/);
+  assert.match(document, /sections\.filter\(section => section\.optional\)/);
+  assert.match(document, /quote-model-extras/);
   assert.match(app, /q-extra-intro/);
-  assert.match(document, /quote-extra-intro/);
+  assert.match(document, /quote-model-extra-intro/);
   assert.match(domain, /extraIntro: String\(q\.extraIntro \|\| ''\)/);
-  assert.match(domain, /extraLines: Array\.isArray\(q\.extraLines\)/);
-  assert.match(domain, /extraLines: \[\]/);
 });
