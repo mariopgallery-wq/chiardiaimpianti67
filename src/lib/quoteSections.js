@@ -137,4 +137,11 @@ export function quoteLinePriceTotal(quote = {}) {
   return flattenQuoteSections(quoteSectionsFor(quote)).reduce((sum, item) => sum + Math.max(0, Number(item.internalPrice) || 0), 0);
 }
 
+export function quoteSectionPriceTotal(section = {}) {
+  return (section.groups || []).flatMap(group => group.items || []).reduce((sum, item) => {
+    const value = item.internalPrice !== undefined ? item.internalPrice : item.amount;
+    return sum + (value !== null && value !== '' && Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0);
+  }, 0);
+}
+
 export { DEFAULT_FORMAT as DEFAULT_QUOTE_TEXT_FORMAT };
