@@ -1,5 +1,6 @@
 import { safeImageDataUrl, FILE_LIMITS } from './security.js';
 import { normalizeQuoteSections, quoteSectionsFromLegacy, flattenQuoteSections } from './quoteSections.js';
+import { normalizeShowEmptyConditions } from './quoteConditions.js';
 
 export const CATEGORIES = [
   'Generale',
@@ -76,6 +77,7 @@ export function normalizeDb(value) {
       extraIntro: String(q.extraIntro || ''), exclusions: String(q.exclusions || ''),
       executionTime: String(q.executionTime || ''), notes: String(q.notes || ''), closing: String(q.closing || ''),
       payment: String(q.payment ?? settings.payment ?? DEFAULT_SETTINGS.payment),
+      showEmptyConditions: normalizeShowEmptyConditions(q.showEmptyConditions),
       folderId: String(q.folderId || ''),
       lines: Array.isArray(q.lines) ? q.lines.filter(line => line && typeof line === 'object' && !Array.isArray(line)).map((line, lineIndex) => ({
         ...line, id: line.id || `legacy-line-${index}-${lineIndex}`, desc: String(line.desc || ''), quantity: String(line.quantity ?? ''), showPrice: line.showPrice === true,
@@ -241,7 +243,7 @@ export function newDraft(db = defaultDb()) {
     status: 'Bozza', payment: settings.payment || '',
     client: '', address: '', tax: '', place: '', phone: '', email: '', pec: '',
     title: '',
-    subtitle: '', intro: '', extraIntro: '', exclusions: '', executionTime: '', notes: '',
+    subtitle: '', intro: '', extraIntro: '', exclusions: '', executionTime: '', notes: '', showEmptyConditions: normalizeShowEmptyConditions(),
     formats: {}, validityDays: 30,
     sections: [],
     // Legacy aliases stay available for old archive integrations and backups.
