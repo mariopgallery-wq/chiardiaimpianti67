@@ -314,25 +314,59 @@ export async function createQuotePdf(quote, settings = {}) {
     const titleSize = titleFormat.fontSize * 0.68;
     const descriptionSize = descriptionFormat.fontSize * 0.62;
     const priceValue = item.internalPrice !== undefined ? item.internalPrice : item.amount;
-    const price = item.showPrice === true && priceValue !== null && priceValue !== '' && Number.isFinite(Number(priceValue)) ? money(priceValue) : '';
-    const textWidth = CONTENT_WIDTH - 100;
+    const showPrice = item.showPrice === true;
+    const price = showPrice && priceValue !== null && priceValue !== '' && Number.isFinite(Number(priceValue)) ? money(priceValue) : '';
+    const textWidth = CONTENT_WIDTH - (showPrice ? 100 : 0);
     const titleRows = title ? wrapText(title, textWidth, titleSize, titleFormat.bold) : [];
-    const descriptionRows = description ? wrapText(description, textWidth, descriptionSize, descriptionFormat.bold) : [];
+    const bulletIndent = Math.max(9, descriptionSize * 1.8);
+    const bulletGroups = description && descriptionFormat.bulletList
+      ? description.replace(/\r\n?/g, '\n').split('\n').filter(row => row.trim()).map(row => wrapText(row, Math.max(40, textWidth - bulletIndent), descriptionSize, descriptionFormat.bold))
+      : [];
+    const descriptionRows = description && !descriptionFormat.bulletList ? wrapText(description, textWidth, descriptionSize, descriptionFormat.bold) : [];
     const titleLeading = titleSize * 1.35;
-    const descriptionLeading = descriptionSize * 1.35;
-    const rowHeight = Math.max(19, titleRows.length * titleLeading + descriptionRows.length * descriptionLeading + 7);
+    const descriptionLeading = descriptionSize * descriptionFormat.lineSpacing;
+    const bulletRowCount = bulletGroups.reduce((count, rows) => count + rows.length, 0);
+    const listSpacingPoints = descriptionFormat.listSpacing * 0.75;
+    const descriptionHeight = descriptionFormat.bulletList
+      ? bulletRowCount * descriptionLeading + Math.max(0, bulletGroups.length - 1) * listSpacingPoints
+      : descriptionRows.length * descriptionLeading;
+    const rowHeight = Math.max(19, titleRows.length * titleLeading + descriptionHeight + 7);
     ensureRoom(rowHeight + 4, 55);
     let top = y - 1;
     titleRows.forEach((row, index) => {
       text(row, LEFT, top, { size: titleSize, bold: titleFormat.bold, italic: titleFormat.italic, underline: titleFormat.underline, align: titleFormat.align, justifyWidth: index < titleRows.length - 1 ? textWidth : 0 });
       top -= titleLeading;
     });
-    descriptionRows.forEach((row, index) => {
-      text(row, LEFT, top, { size: descriptionSize, bold: descriptionFormat.bold, italic: descriptionFormat.italic, underline: descriptionFormat.underline, align: descriptionFormat.align, justifyWidth: index < descriptionRows.length - 1 ? textWidth : 0, color: MUTED });
-      top -= descriptionLeading;
-    });
-    text(`${optional ? '+ ' : ''}${price || '€'}`, RIGHT - 73, y - 1, { size: 9.4, bold: true, align: 'right' });
-    line(RIGHT - 68, y - 4, RIGHT, y - 4, '#202020', 0.6);
+    if (descriptionFormat.bulletList) {
+      const bulletTextWidth = Math.max(40, textWidth - bulletIndent);
+      const bulletAnchor = descriptionFormat.align === 'right'
+        ? LEFT + bulletIndent + bulletTextWidth
+        : descriptionFormat.align === 'center'
+          ? LEFT + bulletIndent + bulletTextWidth / 2
+          : LEFT + bulletIndent;
+      bulletGroups.forEach((rows, groupIndex) => {
+        text('•', LEFT + bulletIndent / 2, top, { size: descriptionSize, bold: true, align: 'center', color: MUTED });
+        rows.forEach((row, rowIndex) => {
+          text(row, bulletAnchor, top, { size: descriptionSize, bold: descriptionFormat.bold, italic: descriptionFormat.italic, underline: descriptionFormat.underline, align: descriptionFormat.align, justifyWidth: descriptionFormat.align === 'justify' && rowIndex < rows.length - 1 ? bulletTextWidth : 0, color: MUTED });
+          top -= descriptionLeading;
+        });
+        if (groupIndex < bulletGroups.length - 1) top -= listSpacingPoints;
+      });
+    } else {
+      const descriptionAnchor = descriptionFormat.align === 'right'
+        ? LEFT + textWidth
+        : descriptionFormat.align === 'center'
+          ? LEFT + textWidth / 2
+          : LEFT;
+      descriptionRows.forEach((row, index) => {
+        text(row, descriptionAnchor, top, { size: descriptionSize, bold: descriptionFormat.bold, italic: descriptionFormat.italic, underline: descriptionFormat.underline, align: descriptionFormat.align, justifyWidth: descriptionFormat.align === 'justify' && index < descriptionRows.length - 1 ? textWidth : 0, color: MUTED });
+        top -= descriptionLeading;
+      });
+    }
+    if (showPrice) {
+      text(`${optional ? '+ ' : ''}${price || '€'}`, RIGHT - 73, y - 1, { size: 9.4, bold: true, align: 'right' });
+      line(RIGHT - 68, y - 4, RIGHT, y - 4, '#202020', 0.6);
+    }
     line(LEFT, y - rowHeight, RIGHT, y - rowHeight, '#d9dde2', 0.5);
     y -= rowHeight + 2;
   };
