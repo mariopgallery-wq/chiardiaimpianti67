@@ -15,13 +15,18 @@ test('PDF.js uses the bundled ES module worker directly and follows the configur
 
 test('saving an imported quote persists the recognized quantity instead of dropping it', async () => {
   const app = await read('../src/App.jsx');
-  assert.match(app, /quantity:\s*String\(l\.quantity\s*\?\?\s*''\)/);
+  const sections = await read('../src/lib/quoteSections.js');
+  assert.match(sections, /quantity:\s*String\(item\.quantity\s*\?\?\s*''\)/);
+  assert.match(app, /const flatRows = flattenQuoteSections\(sections\)/);
 });
 
-test('category templates and the import fallback create lines with an empty quantity field', async () => {
+test('new quotes start without preset work sections and imported unknown rows remain editable', async () => {
+  const domain = await read('../src/lib/domain.js');
   const app = await read('../src/App.jsx');
-  assert.match(app, /desc:\s*String\(desc\),\s*quantity:\s*'',\s*internalPrice:\s*null/);
-  assert.match(app, /desc:\s*'Verificare e completare le descrizioni importate',\s*quantity:\s*'',\s*internalPrice:\s*null/);
+  assert.match(domain, /sections:\s*\[\]/);
+  assert.match(domain, /category: CATEGORIES\[0\]/);
+  assert.match(app, /Verificare e completare le descrizioni importate/);
+  assert.match(app, /normalizeQuoteSections\(\[\{ title: '', groups:/);
 });
 
 test('scanned PDFs use full-page OCR segmentation for multi-column quote headers', async () => {
@@ -29,20 +34,22 @@ test('scanned PDFs use full-page OCR segmentation for multi-column quote headers
   assert.match(importer, /worker\.setParameters\(\{[^}]*preserve_interword_spaces:\s*'1'[^}]*tessedit_pageseg_mode:\s*'3'/);
 });
 
-test('final print stylesheet uses a block document root and page-safe native table rows', async () => {
+test('final print stylesheet uses a block A4 document root and page-safe quote items', async () => {
   const css = await read('../src/styles.css');
   const printStyles = css.slice(css.lastIndexOf('@media print'));
   assert.match(printStyles, /#quote-document[\s\S]*?display:\s*block\s*!important/);
-  assert.match(printStyles, /\.quote-work-table thead[\s\S]*?display:\s*table-header-group\s*!important/);
-  assert.match(printStyles, /\.quote-work-table tbody tr[\s\S]*?page-break-inside:\s*avoid\s*!important/);
-  assert.match(printStyles, /\.quote-doc-footer[\s\S]*?page-break-inside:\s*avoid\s*!important/);
+  assert.match(printStyles, /\.quote-model-item[\s\S]*?page-break-inside:\s*avoid\s*!important/);
+  assert.match(printStyles, /\.quote-model-signatures[\s\S]*?page-break-inside:\s*avoid\s*!important/);
 });
 
-test('line dragging remembers pointer movement during the long press and starts from the number handle', async () => {
-  const app = await read('../src/App.jsx');
-  assert.ok(app.includes('lastClientX: event.clientX, lastClientY: event.clientY,'));
-  assert.ok(app.includes('reorderLineAtPoint(drag, drag.lastClientX, drag.lastClientY);'));
-  assert.ok(app.includes('onPointerDown={e => startLineDrag(e, line.id)}'));
+test('quote editor can add and remove sections, subsections and work items', async () => {
+  const editor = await read('../src/features/quotes/QuoteSectionsEditor.jsx');
+  assert.match(editor, /const addSection = optional =>/);
+  assert.match(editor, /const removeSection = sectionId =>/);
+  assert.match(editor, /const addGroup = sectionId =>/);
+  assert.match(editor, /const removeGroup = \(sectionId, groupId\) =>/);
+  assert.match(editor, /const addItem = \(sectionId, groupId\) =>/);
+  assert.match(editor, /const removeItem = \(sectionId, groupId, itemId\) =>/);
 });
 
 test('the customer name keeps the exact letter case entered and printed', async () => {
@@ -50,7 +57,7 @@ test('the customer name keeps the exact letter case entered and printed', async 
   const document = await read('../src/features/quotes/QuoteDocument.jsx');
   const css = await read('../src/styles.css');
   assert.ok(app.includes('client: draft.client.trim()'));
-  assert.ok(document.includes("<div>{draft.client || 'NOME CLIENTE'}</div>"));
+  assert.ok(document.includes("{draft.client || '[Nome / Ragione Sociale Cliente]'}"));
   assert.ok(!css.includes('.quote-recipient>strong{font-size:12px;text-transform:uppercase}'));
 });
 
@@ -111,13 +118,13 @@ test('GitHub Pages deploy runs only on manual request after all files are upload
 });
 
 
-test('quote line descriptions preserve line breaks in native table cells', async () => {
+test('quote fields preserve line breaks in the structured document', async () => {
   const app = await read('../src/App.jsx');
   const document = await read('../src/features/quotes/QuoteDocument.jsx');
   const css = await read('../src/styles.css');
-  assert.ok(document.includes('<td className="quote-work-description">{line.desc}</td>'));
-  assert.match(css, /\.quote-work-description\s*\{[^}]*white-space:\s*pre-wrap/s);
-  assert.ok(app.includes("desc: String(line.desc || '').trim()"));
+  assert.ok(document.includes("String(value).split('\\n')"));
+  assert.match(css, /\.quote-model-item-description\s*\{[^}]*white-space:\s*pre-wrap/s);
+  assert.ok(app.includes("description: String(item.description || '').trim()"));
 });
 
 test('client phone, email and PEC are optional quote fields saved and printed', async () => {
@@ -126,7 +133,7 @@ test('client phone, email and PEC are optional quote fields saved and printed', 
   const domain = await read('../src/lib/domain.js');
   for (const field of ['phone', 'email', 'pec']) {
     assert.ok(app.includes(`id="q-${field}"`));
-    assert.ok(document.includes(`{draft.${field} && <div>`));
+    assert.ok(document.includes(`{draft.${field} && <div style={quoteTextStyle(formatFor(draft, '${field}'))}>`));
     assert.ok(domain.includes(`${field}: ''`));
     assert.ok(domain.includes(`String(q.${field} || '')`));
   }
@@ -134,22 +141,20 @@ test('client phone, email and PEC are optional quote fields saved and printed', 
 
 test('editor catalog suggestions combine catalog and saved quotes only within the selected category', async () => {
   const app = await read('../src/App.jsx');
+  const editor = await read('../src/features/quotes/QuoteSectionsEditor.jsx');
   assert.match(app, /filter\(item => item && item\.cat === category\)/);
   assert.match(app, /filter\(quote => quote && quote\.category === category\)/);
   assert.ok(app.includes('[db.items, db.quotes, draft?.category]'));
-  assert.ok(app.includes('const options = editorCatalogItems'));
+  assert.ok(app.includes('catalogItems={editorCatalogItems}'));
+  assert.ok(editor.includes('catalogItems.map(entry =>'));
 });
 
-test('quote print table reserves conditional quantity and price columns', async () => {
+test('quote item layout reserves a consistent description and price column', async () => {
   const css = await read('../src/styles.css');
   const document = await read('../src/features/quotes/QuoteDocument.jsx');
-  assert.match(document, /const hasQuantity = rows\.some/);
-  assert.match(document, /const hasVisiblePrice = rows\.some/);
-  assert.match(document, /hasQuantity && <col className="quote-col-quantity" \/>/);
-  assert.match(document, /hasVisiblePrice && <col className="quote-col-price" \/>/);
-  assert.match(css, /\.quote-work-table\.has-quantity \.quote-col-quantity\s*\{[^}]*width:/s);
-  assert.match(css, /\.quote-work-table\.has-price \.quote-col-price\s*\{[^}]*width:/s);
-  assert.match(css, /\.quote-work-table\s*\{[^}]*table-layout:\s*fixed/s);
+  assert.match(document, /className="quote-model-item"/);
+  assert.match(document, /itemPrice\(item\)/);
+  assert.match(css, /\.quote-model-item\s*\{[^}]*grid-template-columns:\s*minmax\(0,1fr\) 92px/s);
 });
 
 
@@ -167,15 +172,15 @@ test('editor always shows a dedicated history toggle and keeps the history and r
   assert.match(app, /Salva prima il preventivo/);
   assert.match(css, /\.editor-revision-toolbar \{[^}]*display:flex/s);
   assert.match(css, /\.editor-revision-toolbar \.revision-toggle\[aria-expanded="true"\]/);
-  const printStyles = css.slice(css.lastIndexOf('@media print'));
-  assert.match(printStyles, /\.editor-revision-toolbar,[\s\S]*?\.revision-history-card[\s\S]*?display:\s*none\s*!important/);
+  assert.match(css, /\.editor-revision-toolbar,[\s\S]*?\.revision-history-card[\s\S]*?display:\s*none\s*!important/);
 });
 
-test('Descrizione remains left aligned when optional columns are absent', async () => {
-  const css = await read('../src/styles.css');
-  assert.match(css, /\.quote-work-table th:first-child\s*\{[^}]*text-align:\s*left/s);
-  assert.match(css, /\.quote-work-table \.quote-quantity-heading\s*\{[^}]*text-align:\s*center/s);
-  assert.match(css, /\.quote-work-table \.quote-price-heading\s*\{[^}]*text-align:\s*right/s);
+test('rich text toolbar supports size, bold, italic, underline and four alignments', async () => {
+  const editor = await read('../src/features/quotes/RichTextField.jsx');
+  const helper = await read('../src/lib/quoteSections.js');
+  for (const token of ['Bold', 'Italic', 'Underline', 'AlignLeft', 'AlignCenter', 'AlignRight', 'AlignJustify']) assert.ok(editor.includes(token));
+  assert.ok(editor.includes('fontSize: `${current.fontSize}px`'));
+  assert.match(helper, /'justify'/);
 });
 
 
@@ -193,13 +198,15 @@ test('deploy build emits an auto-updating service worker and registers it for th
   assert.match(main, /window\.location\.reload\(\)/);
 });
 
-test('new quote template uses the editable standard intro without sample title or payment examples', async () => {
+test('new quote template has editable fields and no example title, intro or section names', async () => {
   const domain = await read('../src/lib/domain.js');
   const app = await read('../src/App.jsx');
+  const editor = await read('../src/features/quotes/QuoteSectionsEditor.jsx');
   assert.match(domain, /title: ''/);
-  assert.match(domain, /subtitle: '', intro: DEFAULT_QUOTE_INTRO/);
-  assert.match(domain, /sopralluogo effettuato con il committente/);
+  assert.match(domain, /subtitle: '', intro: ''/);
+  assert.match(domain, /sections:\s*\[\]/);
   assert.match(domain, /payment: ''/);
   assert.doesNotMatch(app, /title: parsed\.title \|\| 'Preventivo per fornitura e posa in opera'/);
   assert.doesNotMatch(app, /payment: initial\.payment \|\| '70% a conferma lavoro/);
+  assert.doesNotMatch(editor, /LAVORI ELETTRICI|LAVORI IDRAULICI/);
 });
