@@ -1,6 +1,8 @@
 import { safeImageDataUrl, FILE_LIMITS } from './security.js';
+import { normalizeQuoteSections, quoteSectionsFromLegacy, flattenQuoteSections } from './quoteSections.js';
 
 export const CATEGORIES = [
+  'Generale',
   'Impianto elettrico',
   'Climatizzazione',
   'Impianto idraulico',
@@ -27,23 +29,11 @@ export const DEFAULT_SETTINGS = {
   companyStampHeightMm: 22,
 };
 
-export const DEFAULT_QUOTE_INTRO = [
-  'Si precisa quanto segue:',
-  '- La valutazione è stata fatta in base alla qualità e tipologia delle categorie dei lavori indicati verbalmente in sede',
-  'di sopralluogo effettuato con il committente ed elencati in lista.',
-  'Il preventivo include:',
-].join('\n');
-
 export const PAYMENT_TERM_OPTIONS = [
   { value: '50% a conferma lavoro\n50% a fine lavori', label: '50% a conferma lavoro e 50% a fine lavori' },
   { value: '40% a conferma lavoro\n40% a fine lavori\n20% per il collaudo', label: '40% a conferma lavoro, 40% a fine lavori e 20% per il collaudo' },
   { value: '70% a conferma lavoro\n30% a fine lavori', label: '70% a conferma lavoro e 30% a fine lavori' },
 ];
-
-export const DEFAULT_QUOTE_CLOSING = [
-  "Installazione dell'impianto a regola d'arte.",
-  'La ditta installatrice si impegna a rilasciare a fine lavori e saldo di essi, la dichiarazione di conformità dell’impianto.',
-].join('\n');
 
 export function defaultDb() {
   return { quotes: [], items: [], clients: [], trash: [], quoteFolders: [], declarations: [], fgasDeclarations: [], settings: { ...DEFAULT_SETTINGS, categoryTemplates: {} } };
@@ -92,6 +82,11 @@ export function normalizeDb(value) {
       extraLines: Array.isArray(q.extraLines) ? q.extraLines.filter(line => line && typeof line === 'object' && !Array.isArray(line)).map((line, lineIndex) => ({
         ...line, id: line.id || `legacy-extra-line-${index}-${lineIndex}`, desc: String(line.desc || ''), quantity: String(line.quantity ?? ''), showPrice: line.showPrice === true,
       })) : [],
+      sections: Array.isArray(q.sections)
+        ? normalizeQuoteSections(q.sections)
+        : quoteSectionsFromLegacy(q.lines, q.extraLines),
+      formats: q.formats && typeof q.formats === 'object' && !Array.isArray(q.formats) ? q.formats : {},
+      validityDays: Math.max(0, Math.min(365, Number(q.validityDays ?? 30) || 0)),
       net, vatRate,
       vat: Number.isFinite(Number(q.vat)) && q.vat !== undefined ? Number(q.vat) : vat,
       total: Number.isFinite(Number(q.total)) && q.total !== undefined ? Number(q.total) : Math.round((net + vat + Number.EPSILON) * 100) / 100,
@@ -175,7 +170,8 @@ const GENERIC_QUOTE_TITLES = new Set([
 
 function quoteSummarySources(quote = {}) {
   const rows = value => Array.isArray(value) ? value.map(row => row?.desc) : [];
-  return [quote.subtitle, quote.title, ...rows(quote.lines), ...rows(quote.extraLines)]
+  const sectionRows = flattenQuoteSections(Array.isArray(quote.sections) ? quote.sections : quoteSectionsFromLegacy(quote.lines, quote.extraLines)).map(row => row.desc);
+  return [quote.subtitle, quote.title, ...sectionRows, ...rows(quote.lines), ...rows(quote.extraLines)]
     .map(value => String(value || '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim())
     .filter(value => value && !GENERIC_QUOTE_TITLES.has(value.toLowerCase()));
 }
@@ -244,10 +240,13 @@ export function newDraft(db = defaultDb()) {
     status: 'Bozza', payment: settings.payment || '',
     client: '', address: '', tax: '', place: '', phone: '', email: '', pec: '',
     title: '',
-    subtitle: '', intro: DEFAULT_QUOTE_INTRO, extraIntro: '',
+    subtitle: '', intro: '', extraIntro: '',
+    formats: {}, validityDays: 30,
+    sections: [],
+    // Legacy aliases stay available for old archive integrations and backups.
     lines: [{ id: `l${Date.now()}`, desc: '', quantity: '', internalPrice: null, showPrice: false }],
     extraLines: [],
-    closing: DEFAULT_QUOTE_CLOSING, net: 0, vatRate: Number(settings.defaultVat ?? DEFAULT_SETTINGS.defaultVat),
+    closing: '', net: 0, vatRate: Number(settings.defaultVat ?? DEFAULT_SETTINGS.defaultVat),
   };
 }
 
