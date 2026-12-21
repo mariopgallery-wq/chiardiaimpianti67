@@ -1,6 +1,7 @@
 import { calcTotal, money, formatDate } from './domain.js';
 import { LOGO_URL } from '../config/branding.js';
-import { normalizeTextFormat, quoteSectionPriceTotal, quoteSectionsFor } from './quoteSections.js';
+import { normalizeTextFormat, quoteSectionPriceTotal, quoteSectionHasPrice, quoteSectionsFor } from './quoteSections.js';
+import { visibleQuoteConditions } from './quoteConditions.js';
 
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
@@ -432,13 +433,9 @@ export async function createQuotePdf(quote, settings = {}) {
   const economicRows = economicSections.map(section => {
     const label = `Totale ${section.title} (IVA esclusa)`;
     const lines = wrapText(label, CONTENT_WIDTH - 145, 8.5);
-    const items = (section.groups || []).flatMap(group => group.items || []);
-    const hasPrice = items.some(item => {
-      const value = item.internalPrice !== undefined ? item.internalPrice : item.amount;
-      return value !== null && value !== '' && Number.isFinite(Number(value));
-    });
+    const hasPrice = quoteSectionHasPrice(section);
     return { section, label, lines, height: Math.max(18, lines.length * 10 + 7), hasPrice };
-  });
+  }).filter(row => row.hasPrice || row.section.showTotalWhenEmpty === true);
   const economicRowsHeight = economicRows.reduce((sum, row) => sum + row.height, 0);
   ensureRoom(112 + economicRowsHeight, 50);
   const summaryTop = y - 4;
@@ -469,13 +466,7 @@ export async function createQuotePdf(quote, settings = {}) {
   text(money(totals.total), RIGHT - 13, grandY, { size: 11, bold: true, color: GOLD, align: 'right' });
   y = boxBottom - 22;
 
-  const conditionFields = [
-    { label: 'Esclusioni', value: quote.exclusions, format: quote.formats?.exclusions },
-    { label: 'Tempi di esecuzione', value: quote.executionTime, format: quote.formats?.executionTime },
-    { label: 'Modalità di pagamento', value: quote.payment, format: quote.formats?.payment },
-    { label: 'Note', value: quote.notes, format: quote.formats?.notes },
-    ...(String(quote.closing || '').trim() ? [{ label: 'Altre condizioni', value: quote.closing, format: quote.formats?.closing }] : []),
-  ].map(field => {
+  const conditionFields = visibleQuoteConditions(quote).map(field => {
     const format = style(field.format);
     const size = format.fontSize * 0.65;
     const labelWidth = estimateTextWidth(`${field.label}:`, size, true) + 4;
@@ -483,33 +474,35 @@ export async function createQuotePdf(quote, settings = {}) {
     const rows = value ? wrapText(value, CONTENT_WIDTH - labelWidth - 19, size, format.bold) : [];
     return { ...field, format, size, labelWidth, rows, height: Math.max(15, rows.length * size * 1.35 + 4) };
   });
-  const conditionsHeight = conditionFields.reduce((sum, field) => sum + field.height + 3, 0);
-  ensureRoom(37 + conditionsHeight, 36);
-  text('CONDIZIONI GENERALI ED ESCLUSIONI', LEFT, y, { size: 12, bold: true });
-  y -= 8;
-  line(LEFT, y, RIGHT, y, GOLD, 1.7);
-  y -= 17;
-  conditionFields.forEach(field => {
-    if (y - field.height < PAGE_BOTTOM + 60) beginContinuationPage();
-    const labelY = y - field.size;
-    text('•', LEFT + 3, labelY, { size: 9, bold: true, color: MUTED });
-    text(`${field.label}:`, LEFT + 15, labelY, { size: field.size, bold: true, color: TEXT });
-    const valueX = LEFT + 15 + field.labelWidth;
-    if (field.rows.length) {
-      field.rows.forEach((row, rowIndex) => {
-        const x = rowIndex === 0 ? valueX : LEFT + 15;
-        const width = rowIndex === 0 ? RIGHT - x : CONTENT_WIDTH - 15;
-        text(row, x, labelY - rowIndex * field.size * 1.35, {
-          size: field.size, bold: field.format.bold, italic: field.format.italic,
-          underline: field.format.underline, align: field.format.align,
-          justifyWidth: rowIndex < field.rows.length - 1 ? width : 0, color: TEXT,
+  if (conditionFields.length) {
+    const conditionsHeight = conditionFields.reduce((sum, field) => sum + field.height + 3, 0);
+    ensureRoom(37 + conditionsHeight, 36);
+    text('CONDIZIONI GENERALI ED ESCLUSIONI', LEFT, y, { size: 12, bold: true });
+    y -= 8;
+    line(LEFT, y, RIGHT, y, GOLD, 1.7);
+    y -= 17;
+    conditionFields.forEach(field => {
+      if (y - field.height < PAGE_BOTTOM + 60) beginContinuationPage();
+      const labelY = y - field.size;
+      text('•', LEFT + 3, labelY, { size: 9, bold: true, color: MUTED });
+      text(`${field.label}:`, LEFT + 15, labelY, { size: field.size, bold: true, color: TEXT });
+      const valueX = LEFT + 15 + field.labelWidth;
+      if (field.rows.length) {
+        field.rows.forEach((row, rowIndex) => {
+          const x = rowIndex === 0 ? valueX : LEFT + 15;
+          const width = rowIndex === 0 ? RIGHT - x : CONTENT_WIDTH - 15;
+          text(row, x, labelY - rowIndex * field.size * 1.35, {
+            size: field.size, bold: field.format.bold, italic: field.format.italic,
+            underline: field.format.underline, align: field.format.align,
+            justifyWidth: rowIndex < field.rows.length - 1 ? width : 0, color: TEXT,
+          });
         });
-      });
-    } else {
-      line(valueX, labelY - 2, RIGHT, labelY - 2, '#69717d', 0.5);
-    }
-    y -= field.height + 3;
-  });
+      } else {
+        line(valueX, labelY - 2, RIGHT, labelY - 2, '#69717d', 0.5);
+      }
+      y -= field.height + 3;
+    });
+  }
   ensureRoom(73, 35);
   const signY = Math.max(PAGE_BOTTOM + 35, y - 10);
   text(`${settings.name || settings.companyName || 'CHIARADIA IMPIANTI'} ${settings.contact || ''}`, LEFT, signY, { size: 8.8, bold: true });
