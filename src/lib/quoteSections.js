@@ -45,6 +45,7 @@ export function newQuoteGroup(overrides = {}) {
 export function newQuoteSection({ optional = false, ...overrides } = {}) {
   return {
     id: uid('section'), title: '', optional,
+    showTotalWhenEmpty: false,
     format: normalizeTextFormat({ fontSize: 15, bold: true }),
     groups: [newQuoteGroup()],
     ...overrides,
@@ -88,6 +89,7 @@ export function normalizeQuoteSections(sections = []) {
       id: String(section.id || `section-${sectionIndex}`),
       title: String(section.title || section.name || ''),
       optional: section.optional === true,
+      showTotalWhenEmpty: section.showTotalWhenEmpty === true,
       format: normalizeTextFormat(section.format || { fontSize: 15, bold: true }),
       groups,
     };
@@ -145,6 +147,13 @@ export function quoteSectionPriceTotal(section = {}) {
     const value = item.internalPrice !== undefined ? item.internalPrice : item.amount;
     return sum + (value !== null && value !== '' && Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0);
   }, 0);
+}
+
+export function quoteSectionHasPrice(section = {}) {
+  return (section.groups || []).flatMap(group => group.items || []).some(item => {
+    const value = item.internalPrice !== undefined ? item.internalPrice : item.amount;
+    return value !== null && value !== '' && Number.isFinite(Number(value));
+  });
 }
 
 export { DEFAULT_FORMAT as DEFAULT_QUOTE_TEXT_FORMAT };
