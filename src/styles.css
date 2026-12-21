@@ -676,6 +676,141 @@ img { max-width:100%; }
 .import-line-quantity span { display: block; margin-bottom: 4px; font-size: 11px; font-weight: 700; }
 .import-line-quantity input { width: 100%; min-width: 0; padding: 10px; border: 1px solid #dce2ed; border-radius: 8px; }
 
+/* Modello preventivo personalizzabile, basato sul PDF aziendale fornito. */
+.quote-model-document { width: 100%; max-width: 780px; min-height: 1000px; margin: 0 auto; padding: 40px 42px 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 0; color: #20232a; background: #fff; font: 11px/1.42 Arial, Helvetica, sans-serif; }
+.quote-model-header { min-height: 113px; display: flex; align-items: center; justify-content: space-between; gap: 22px; }
+.quote-model-logo-wrap { width: 45%; height: 94px; display: flex; align-items: center; justify-content: flex-start; overflow: hidden; }
+.quote-model-logo { display: block; width: 100%; max-width: 285px; max-height: 90px; object-fit: contain; object-position: left center; }
+.quote-model-heading { width: 55%; text-align: right; line-height: 1.45; }
+.quote-model-kicker { color: #c68600; font-size: 15px; font-weight: 800; letter-spacing: 1.2px; }
+.quote-model-heading-title { margin: 2px 0 3px; color: #151515; font-size: 31px; font-weight: 800; line-height: 1.08; letter-spacing: .3px; }
+.quote-model-number-date, .quote-model-validity { color: #465064; font-size: 12px; }
+.quote-model-number-date span { padding: 0 3px; }
+.quote-model-rule { height: 2px; flex: 0 0 2px; background: #151515; margin: 9px 0 19px; }
+.quote-model-parties { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 22px; }
+.quote-model-parties > div { min-width: 0; padding: 4px 17px 4px 0; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.quote-model-parties > div + div { border-left: 3px solid #e6a900; padding: 4px 0 4px 17px; }
+.quote-model-parties h2 { margin: 0 0 4px; color: #c68600; font-size: 14px; line-height: 1.25; letter-spacing: .7px; }
+.quote-model-parties strong { font-weight: 800; }
+.quote-model-scope { margin: 0 0 17px; padding: 14px 18px; border-left: 4px solid #e6a900; background: #f5f5f5; font-size: 12px; line-height: 1.5; }
+.quote-model-scope > div + div { margin-top: 5px; }
+.quote-model-scope-text { display: inline; white-space: pre-wrap; overflow-wrap: anywhere; }
+.quote-model-scope-intro { margin-top: 5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.quote-model-section { margin: 0 0 14px; break-inside: auto; }
+.quote-model-section-title { display: block; margin: 8px 0 8px; padding: 0 0 7px; border-bottom: 3px solid #e6a900; color: #171717; font-size: 17px; line-height: 1.25; font-weight: 800; letter-spacing: .45px; text-transform: uppercase; break-after: avoid-page; }
+.quote-model-section-title span { display: inline; }
+.quote-model-group { margin: 0 0 10px; }
+.quote-model-group-title { margin: 7px 0 6px; padding: 2px 0 2px 10px; border-left: 3px solid #222; font-size: 13px; line-height: 1.3; font-weight: 800; break-after: avoid-page; }
+.quote-model-group-title span { display: inline; }
+.quote-model-item { display: grid; grid-template-columns: minmax(0,1fr) 92px; gap: 14px; align-items: start; padding: 9px 0 8px; border-bottom: 1px solid #d9dde2; break-inside: avoid-page; page-break-inside: avoid; }
+.quote-model-item-copy { min-width: 0; overflow-wrap: anywhere; }
+.quote-model-item-title { margin: 0 0 3px; font-size: 12px; font-weight: 800; line-height: 1.35; }
+.quote-model-item-description { color: #465064; font-size: 11px; line-height: 1.4; white-space: pre-wrap; }
+.quote-model-item-price { min-height: 21px; display: flex; align-items: flex-start; justify-content: flex-end; gap: 5px; color: #171717; font-size: 12px; white-space: nowrap; }
+.quote-model-item-price strong { min-width: 11px; font-weight: 800; text-align: right; }
+.quote-model-item-price span { display: block; width: 66px; margin-top: 13px; border-bottom: 1px solid #333; }
+.quote-model-extras { margin-top: 3px; }
+.quote-model-extras .quote-model-item-price { color: #171717; }
+.quote-model-extra-intro { margin: 0 0 10px; padding-left: 10px; color: #465064; white-space: pre-wrap; }
+.quote-model-economic { margin-top: 13px; break-inside: avoid-page; page-break-inside: avoid; }
+.quote-model-economic > h2, .quote-model-terms > h2 { margin: 0 0 10px; padding: 0 0 7px; border-bottom: 3px solid #e6a900; font-size: 18px; line-height: 1.25; letter-spacing: .5px; }
+.quote-model-economic-box { border: 1px solid #1d1d1d; padding: 12px 17px; }
+.quote-model-economic-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 7px 1px; border-bottom: 1px solid #d9dde2; font-size: 12px; }
+.quote-model-economic-row strong { min-width: 125px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.quote-model-economic-net { font-weight: 800; }
+.quote-model-economic-grand { margin-top: 2px; padding-top: 10px; border-bottom: 0; color: #bf6500; font-size: 16px; font-weight: 800; }
+.quote-model-terms { margin-top: 18px; break-inside: avoid-page; page-break-inside: avoid; }
+.quote-model-terms ul { margin: 0; padding-left: 19px; color: #394253; }
+.quote-model-terms li { margin: 0 0 7px; padding-left: 2px; white-space: pre-wrap; }
+.quote-model-signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 16px; break-inside: avoid-page; page-break-inside: avoid; }
+.quote-model-signatures > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.quote-model-signatures strong { min-height: 17px; font-size: 12px; }
+.quote-model-signatures span { color: #687284; font-size: 11px; }
+.quote-model-signature-line { height: 30px; border-bottom: 1px solid #656b74; }
+.quote-model-page-footer { display: none; }
+
+.quote-content-card > .rich-text-field { margin: 0 0 14px; }
+.rich-text-field { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.rich-text-field > label { color: #223047; font-size: 11px; font-weight: 700; }
+.rich-text-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 28px; }
+.rich-format-size { display: inline-flex; align-items: center; gap: 5px; margin-right: 3px; color: #647083; font-size: 9px; font-weight: 700; }
+.rich-format-size span { display: none; }
+.rich-format-size select { width: 62px; height: 29px; padding: 3px 5px; border: 1px solid #d8deea; border-radius: 6px; color: #253148; background: #fff; font-size: 10px; }
+.rich-format-button { width: 29px; height: 29px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #d8deea; border-radius: 6px; color: #3a4659; background: #fff; cursor: pointer; }
+.rich-format-button.is-active { color: #fff; border-color: #19286f; background: #19286f; }
+.rich-format-button:disabled { opacity: .5; cursor: default; }
+.rich-format-separator { height: 19px; width: 1px; margin: 0 3px; background: #d9dfe9; }
+.rich-text-control { width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 10px; border: 1px solid #dce2ed; border-radius: 8px; color: #182338; background: #fff; line-height: 1.4; }
+.rich-text-field.is-compact { flex: 1; }
+.rich-text-field.is-compact > label { font-size: 10px; }
+.rich-text-field.is-compact .rich-text-toolbar { gap: 3px; }
+.rich-text-field.is-compact .rich-format-size select, .rich-text-field.is-compact .rich-format-button { height: 25px; }
+.rich-text-field.is-compact .rich-format-button { width: 25px; }
+.quote-sections-editor { display: flex; flex-direction: column; gap: 12px; }
+.quote-sections-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid #dce3ee; border-radius: 9px; background: #f8faff; }
+.quote-sections-toolbar > div:first-child { display: flex; flex-direction: column; gap: 3px; }
+.quote-sections-toolbar > div:first-child strong { font-size: 12px; }
+.quote-sections-toolbar > div:first-child span { color: #667287; font-size: 10px; }
+.quote-sections-empty { padding: 16px; border: 1px dashed #cbd4e2; border-radius: 9px; color: #68758a; background: #fbfcfe; font-size: 11px; line-height: 1.5; }
+.quote-section-editor-card { padding: 13px; border: 1px solid #dce2ed; border-radius: 10px; background: #fff; }
+.quote-section-editor-card.is-optional { border-color: #ead9aa; background: #fffdf7; }
+.quote-section-editor-heading { display: flex; align-items: flex-start; gap: 9px; padding-bottom: 10px; border-bottom: 2px solid #e6a900; }
+.quote-section-count, .quote-item-number { flex: 0 0 auto; width: 25px; height: 25px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; background: #19286f; font-size: 11px; font-weight: 800; }
+.quote-section-editor-title { flex: 1; min-width: 0; }
+.quote-group-editor { margin: 11px 0 0; padding-left: 10px; border-left: 3px solid #242424; }
+.quote-group-editor-heading { display: flex; align-items: flex-end; gap: 7px; margin-bottom: 8px; }
+.quote-item-editor { display: flex; align-items: flex-start; gap: 9px; padding: 10px 0; border-bottom: 1px solid #e3e7ed; }
+.quote-item-editor-copy { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 8px; }
+.quote-item-number { width: 22px; height: 22px; margin-top: 21px; color: #253148; background: #f0f3f8; }
+.quote-item-text-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.quote-item-editor-fields { flex: 0 0 155px; display: grid; grid-template-columns: 60px 1fr; align-items: end; gap: 7px; }
+.quote-item-editor-fields > label { display: flex; flex-direction: column; gap: 4px; color: #667287; font-size: 9px; font-weight: 700; }
+.quote-item-editor-fields input:not([type="checkbox"]) { min-width: 0; width: 100%; height: 34px; padding: 6px; border: 1px solid #dce2ed; border-radius: 7px; }
+.quote-item-editor-fields .quote-show-price { grid-column: 1 / span 2; flex-direction: row; align-items: center; gap: 5px; color: #5f6b7c; }
+.quote-item-editor-fields .quote-show-price input { margin: 0; }
+.quote-item-editor-fields .icon-button { justify-self: end; }
+.quote-add-item { margin-top: 8px; }
+.quote-section-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+.quote-catalog-insert { max-width: 240px; padding: 6px; border: 1px solid #dce2ed; border-radius: 6px; color: #4a5870; background: #fff; font-size: 10px; }
+.quote-total-entry-row { display: flex; align-items: center; gap: 10px; margin: 0 0 15px; padding: 10px; border: 1px solid #e0e5ed; border-radius: 8px; background: #f8faff; font-size: 11px; }
+.quote-total-entry-row span { flex: 1; color: #5d6879; }
+.quote-total-entry-row strong { font-size: 12px; }
+
+@media (max-width: 760px) {
+  .quote-model-document { min-height: 0; padding: 24px 18px; }
+  .quote-model-header { min-height: 88px; gap: 12px; }
+  .quote-model-logo-wrap { height: 70px; }
+  .quote-model-logo { max-height: 68px; }
+  .quote-model-kicker { font-size: 10px; }
+  .quote-model-heading-title { font-size: 21px; }
+  .quote-model-number-date, .quote-model-validity { font-size: 8px; }
+  .quote-model-parties { gap: 0; }
+  .quote-model-parties > div { padding-right: 9px; font-size: 8px; }
+  .quote-model-parties > div + div { padding-left: 9px; }
+  .quote-model-parties h2 { font-size: 9px; }
+  .quote-model-scope { padding: 10px; font-size: 9px; }
+  .quote-model-section-title { font-size: 13px; }
+  .quote-model-group-title { font-size: 10px; }
+  .quote-model-item { grid-template-columns: minmax(0,1fr) 63px; gap: 7px; }
+  .quote-model-item-title { font-size: 9px; }
+  .quote-model-item-description { font-size: 8px; }
+  .quote-model-item-price { font-size: 9px; }
+  .quote-model-item-price span { width: 43px; }
+  .quote-model-economic > h2, .quote-model-terms > h2 { font-size: 13px; }
+  .quote-model-economic-row { font-size: 9px; }
+  .quote-model-economic-grand { font-size: 11px; }
+  .quote-model-signatures { grid-template-columns: 1fr; gap: 15px; }
+  .quote-sections-toolbar { align-items: flex-start; flex-direction: column; }
+  .quote-sections-toolbar .inline-actions { width: 100%; flex-wrap: wrap; }
+  .quote-item-editor { flex-direction: column; }
+  .quote-item-editor-copy { width: 100%; }
+  .quote-item-editor-fields { width: 100%; flex: none; grid-template-columns: 65px 110px auto auto; }
+  .quote-item-editor-fields .quote-show-price { grid-column: auto; }
+  .quote-total-entry-row { flex-wrap: wrap; }
+}
+
+
+
 @media (max-width: 640px) {
   .line-quantity-editor { flex-basis: 52px; font-size: 9px; }
   .line-quantity-editor input { height: 32px; padding: 4px; }
@@ -824,3 +959,42 @@ img { max-width:100%; }
 @media(max-width:760px){.declaration-card{align-items:flex-start;flex-wrap:wrap}.declaration-card-actions{width:100%;justify-content:flex-end}.declaration-card-main{flex-basis:calc(100% - 60px)}}
 
 .quote-summary-text{display:-webkit-box;max-width:310px;margin-top:3px;overflow:hidden;color:#77849a;font-size:10px;font-weight:500;line-height:1.35;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+
+@page { size: A4 portrait; margin: 13mm 13mm 15mm; }
+@media print {
+  #quote-document.quote-model-document { display: block !important; box-sizing: border-box !important; width: 100% !important; max-width: none !important; min-width: 0 !important; min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important; color: #20232a !important; background: #fff !important; font: 9.5pt/1.3 Arial, Helvetica, sans-serif !important; overflow: visible !important; box-shadow: none !important; }
+  #quote-document .quote-model-header { min-height: 31mm !important; gap: 8mm !important; break-inside: avoid !important; page-break-inside: avoid !important; }
+  #quote-document .quote-model-logo-wrap { height: 25mm !important; }
+  #quote-document .quote-model-logo { max-width: 75mm !important; max-height: 24mm !important; }
+  #quote-document .quote-model-kicker { font-size: 11pt !important; }
+  #quote-document .quote-model-heading-title { font-size: 23pt !important; }
+  #quote-document .quote-model-number-date, #quote-document .quote-model-validity { font-size: 9pt !important; }
+  #quote-document .quote-model-rule { margin: 2mm 0 5mm !important; }
+  #quote-document .quote-model-parties { margin-bottom: 5mm !important; break-inside: avoid !important; page-break-inside: avoid !important; }
+  #quote-document .quote-model-parties > div { padding-right: 4mm !important; font-size: 8.5pt !important; gap: 1mm !important; }
+  #quote-document .quote-model-parties > div + div { padding-left: 4mm !important; }
+  #quote-document .quote-model-parties h2 { font-size: 10pt !important; }
+  #quote-document .quote-model-scope { margin-bottom: 4mm !important; padding: 3mm 4mm !important; font-size: 9pt !important; }
+  #quote-document .quote-model-section { margin-bottom: 3.5mm !important; }
+  #quote-document .quote-model-section-title { margin: 3mm 0 2mm !important; padding-bottom: 1.5mm !important; border-bottom-width: .8mm !important; font-size: 12pt !important; }
+  #quote-document .quote-model-group { margin-bottom: 2mm !important; }
+  #quote-document .quote-model-group-title { margin: 2mm 0 1.5mm !important; padding-left: 2.5mm !important; font-size: 9.5pt !important; }
+  #quote-document .quote-model-item { grid-template-columns: minmax(0,1fr) 24mm !important; gap: 3mm !important; padding: 2.2mm 0 1.8mm !important; break-inside: avoid !important; page-break-inside: avoid !important; }
+  #quote-document .quote-model-item-title { margin-bottom: .6mm !important; font-size: 9.5pt !important; }
+  #quote-document .quote-model-item-description { font-size: 8.5pt !important; }
+  #quote-document .quote-model-item-price { font-size: 9.5pt !important; }
+  #quote-document .quote-model-item-price span { width: 17mm !important; margin-top: 3.5mm !important; }
+  #quote-document .quote-model-economic { margin-top: 4mm !important; break-inside: avoid !important; page-break-inside: avoid !important; }
+  #quote-document .quote-model-economic > h2, #quote-document .quote-model-terms > h2 { margin-bottom: 2.5mm !important; padding-bottom: 1.5mm !important; font-size: 13pt !important; }
+  #quote-document .quote-model-economic-box { padding: 3mm 4mm !important; }
+  #quote-document .quote-model-economic-row { padding: 1.7mm 0 !important; font-size: 9pt !important; }
+  #quote-document .quote-model-economic-grand { padding-top: 2.5mm !important; font-size: 12pt !important; }
+  #quote-document .quote-model-terms { margin-top: 5mm !important; break-inside: avoid !important; page-break-inside: avoid !important; }
+  #quote-document .quote-model-terms li { margin-bottom: 1.5mm !important; font-size: 8.7pt !important; }
+  #quote-document .quote-model-signatures { margin-top: 4mm !important; break-inside: avoid !important; page-break-inside: avoid !important; }
+  #quote-document .quote-model-signatures strong { font-size: 9pt !important; }
+  #quote-document .quote-model-signatures span { font-size: 8pt !important; }
+  #quote-document .quote-model-signature-line { height: 8mm !important; }
+  #quote-document .quote-model-page-footer { display: none !important; }
+  .rich-text-toolbar { display: none !important; }
+}
