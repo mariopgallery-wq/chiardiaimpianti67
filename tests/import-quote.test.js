@@ -259,14 +259,13 @@ Totale imponibile: 3.200,00 €`;
   assert.match(result.closing, /^Installazione dell'impianto/);
 });
 
-test('customer document renders a line price only when its per-line visibility switch is enabled', async () => {
+test('customer document renders a line amount only when its per-item visibility switch is enabled', async () => {
   const documentComponent = await readFile(new URL('../src/features/quotes/QuoteDocument.jsx', import.meta.url), 'utf8');
   assert.match(documentComponent, /export default function QuoteDocument/);
-  assert.match(documentComponent, /line\.desc/);
-  assert.match(documentComponent, /line\.showPrice === true/);
-  assert.match(documentComponent, /className="quote-work-price"/);
-  assert.match(documentComponent, /hasVisiblePrice && <td className="quote-work-price">/);
-  assert.match(documentComponent, /money\(linePrice\)/);
+  assert.match(documentComponent, /item\.showPrice === true/);
+  assert.match(documentComponent, /Number\.isFinite\(Number\(value\)\)/);
+  assert.match(documentComponent, /price \|\| '€'/);
+  assert.match(documentComponent, /quote-model-item-price/);
 });
 
 test('recognizes integer euro prices with thousands separators without mistaking ordinary counts for prices', () => {
