@@ -11,15 +11,15 @@ const sampleQuote = {
   category: 'Impianto elettrico',
   payment: 'Bonifico bancario',
   title: 'Preventivo per fornitura e posa in opera',
-  subtitle: 'Impianto elettrico per abitazione',
+  subtitle: '',
   intro: 'Si precisa quanto segue:\n- La valutazione è stata fatta in base alla qualità dei lavori.',
   lines: [
-    { id: 'one', desc: 'Fornitura e posa di materiale elettrico', quantity: '2', internalPrice: 125.5, showPrice: true },
-    { id: 'two', desc: 'Collegamento e verifica dell’impianto', quantity: '1', internalPrice: 0, showPrice: false },
+    { id: 'one', desc: '', quantity: '2', internalPrice: 125.5, showPrice: true },
+    { id: 'two', desc: '', quantity: '1', internalPrice: 0, showPrice: false },
   ],
   extraIntro: 'Lavorazioni concordate durante il sopralluogo.',
   extraLines: [{ id: 'three', desc: 'Installazione di un componente aggiuntivo', quantity: '1', internalPrice: 30, showPrice: true }],
-  closing: 'Validità del preventivo: 30 giorni.',
+  closing: '',
   net: 281,
   vatRate: 10,
 };
@@ -35,7 +35,7 @@ const sampleSettings = {
   pec: 'chiaradia@example.test',
 };
 
-test('shared quote PDF keeps the A4 document structure and Italian currency characters', async () => {
+test('shared quote PDF keeps the A4 model and Italian currency characters without section subtotals', async () => {
   const blob = await createQuotePdf(sampleQuote, sampleSettings);
   const pdf = new TextDecoder().decode(await blob.arrayBuffer());
 
@@ -45,8 +45,9 @@ test('shared quote PDF keeps the A4 document structure and Italian currency char
   assert.match(pdf, /\/Encoding \/WinAnsiEncoding/);
   assert.match(pdf, /<80A0/); // € and the non-breaking space emitted by it-IT currency formatting.
   assert.match(pdf, /7175616C6974E0/); // qualità in WinAnsi.
-  assert.match(pdf, /4465736372697A696F6E65/); // Descrizione.
-  assert.match(pdf, /5072657A7A6F/); // Prezzo.
+  assert.match(pdf, /50524556454E5449564F/); // PREVENTIVO.
+  assert.match(pdf, /52494550494C4F474F2045434F4E4F4D49434F/); // Final economic summary.
+  assert.doesNotMatch(pdf, /537562746F74616C65/i); // No per-section subtotals.
   assert.match(pdf, /506167696E612031202F2031/); // Pagina 1 / 1.
   assert.doesNotMatch(pdf, /\?/);
 });
@@ -54,7 +55,7 @@ test('shared quote PDF keeps the A4 document structure and Italian currency char
 test('shared quote PDF paginates long work descriptions and includes every row', async () => {
   const lines = Array.from({ length: 42 }, (_, index) => ({
     id: `row-${index}`,
-    desc: `Lavorazione ${index + 1}: fornitura, posa e collegamento del materiale elettrico richiesto per il completamento dell’impianto.`,
+    desc: `Lavorazione ${index + 1}: `,
     quantity: '1',
     internalPrice: null,
     showPrice: false,
