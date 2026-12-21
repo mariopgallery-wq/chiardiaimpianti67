@@ -59,7 +59,7 @@ const isMoneySummaryLine = (value) => /\b(?:totale\s+imponibile|imponibile|subto
 const bodyStartPattern = /(?:^|\b)(?:ARTICOLO\s+IMPORTO|DESCRIZIONE\s+(?:IMPORTO|PREZZO|Q\.?T[AÀ]|QUANTIT[AÀ])|DESCRIZIONE\s+E\s+QUANTIT[AÀ])(?=\s|$)/i;
 const workBandPattern = /^lavorazioni\s+previste\s*:?$/i;
 const titleStartPattern = /^(?:preventivo per|offerta per|fornitura e posa in opera di)\b/i;
-const closingStartPattern = /^(?:sono comprese nel preventivo|sono inclus[ei] nel preventivo|restano escluse|sono escluse|la ditta(?: installatrice)?\b|a fine lavori\b|installazione dell['’]impianto a regola d['’]arte|installazione dell['’]impianto a regola d’arte|certificato di conformit[aà]|dichiarazione di conformit[aà]|di\.?co\.?\b|certificazione f-gas|la presente offerta|validit[aà] del preventivo|esclusioni\s*:|condizioni di garanzia)\b/i;
+const closingStartPattern = /^(?:sono comprese nel preventivo|sono inclus[ei] nel preventivo|restano escluse|sono escluse|la ditta(?: installatrice)?\b|a fine lavori\b|installazione dell['’]impianto a regola d['’]arte|installazione dell['’]impianto a regola d’arte|certificato di conformit[aà]|dichiarazione di conformit[aà]|di\.?co\.?\b|certificazione f-gas|la presente offerta|validit[aà] del preventivo|esclusioni\s*:|tempi\s+di\s+esecuzione|modalit[aà]\s+di\s+pagamento|note\s*:|condizioni di garanzia)\b/i;
 const datePattern = /(\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b)/;
 
 function parseDate(dateRaw) {
@@ -529,7 +529,7 @@ function extractStructuredBody(bodyLines, db) {
     closing = remaining.splice(closingIndex).map((text, index) => index === 0 ? removeBulletPrefix(text) : text)
       .filter(text => text && !/^[:;,.|–—-]+$/.test(text))
       .join('\n')
-      .replace(/^(?:altre condizioni|note finali|condizioni finali|condizioni generali|esclusioni)\s*:?\s*/i, '').trim();
+      .replace(/^(?:altre condizioni|note finali|condizioni finali|condizioni generali(?:\s+ed\s+esclusioni)?)\s*:?\s*/i, '').trim();
   }
 
   const parseWorkRows = (items) => {
@@ -554,7 +554,7 @@ function extractStructuredBody(bodyLines, db) {
   const sectionExtraRows = [...extraLines];
   let lines = parseWorkRows(remaining);
   extraLines = parseWorkRows(extraLines);
-  if (!closing && extraSectionClosing) closing = extraSectionClosing.replace(/^(?:altre condizioni|note finali|condizioni finali|condizioni generali|esclusioni)\s*:?\s*/i, '').trim();
+  if (!closing && extraSectionClosing) closing = extraSectionClosing.replace(/^(?:altre condizioni|note finali|condizioni finali|condizioni generali(?:\s+ed\s+esclusioni)?)\s*:?\s*/i, '').trim();
   const parseSectionRows = (items, defaultOptional = false, defaultTitle = '') => {
     const result = [];
     let activeSection = null;
@@ -622,7 +622,32 @@ function extractStructuredBody(bodyLines, db) {
     extraLines = flattenSections(sections.filter(section => section.optional));
   }
   if (!lines.length) lines.push({ desc: '', amount: null });
-  return { title, subtitle, intro, extraIntro, closing, lines, extraLines, sections };
+  const conditionFields = parseConditionFields(closing);
+  return { title, subtitle, intro, extraIntro, ...conditionFields, lines, extraLines, sections };
+}
+
+function parseConditionFields(value) {
+  const input = String(value || '').trim();
+  const result = { exclusions: '', executionTime: '', payment: '', notes: '', closing: '' };
+  const pattern = /(?:^|\n)\s*(?:[-•●▪▫◦‣∙·*■□✓✔☑]+\s*)?(Esclusioni|Tempi\s+di\s+esecuzione|Modalit[aà]\s+di\s+pagamento|Note)\s*:\s*/gim;
+  const matches = [...input.matchAll(pattern)];
+  if (!matches.length) return { ...result, closing: input };
+  const appendClosing = text => { if (text.trim()) result.closing = [result.closing, text.trim()].filter(Boolean).join('\n'); };
+  let cursor = 0;
+  matches.forEach((match, index) => {
+    appendClosing(input.slice(cursor, match.index));
+    const bodyStart = match.index + match[0].length;
+    const bodyEnd = matches[index + 1]?.index ?? input.length;
+    const body = input.slice(bodyStart, bodyEnd).replace(/\s*(?:\n\s*)+$/, '').trim();
+    const label = match[1].toLocaleLowerCase('it-IT').replace(/\s+/g, ' ');
+    const field = label.startsWith('esclusioni') ? 'exclusions'
+      : label.startsWith('tempi') ? 'executionTime'
+        : label.startsWith('modalit') ? 'payment' : 'notes';
+    result[field] = [result[field], body].filter(Boolean).join('\n');
+    cursor = bodyEnd;
+  });
+  appendClosing(input.slice(cursor));
+  return result;
 }
 
 export function parseQuoteText(rawText, fileName, db = {}, options = {}) {
@@ -716,7 +741,7 @@ export function parseQuoteText(rawText, fileName, db = {}, options = {}) {
   const explicitCategory = lines.find(text => /^settore\b/i.test(lineText(text))) || '';
   const category = categoryFromText(`${structured.title}\n${structured.subtitle}`) || categoryFromText(explicitCategory) || categoryFromText(bodyText) || 'Generale';
   const vatRate = Number(summary.vatRate ?? db?.settings?.defaultVat ?? 10);
-  const paymentFinal = payment || '';
+  const paymentFinal = payment || structured.payment || '';
   const formatWarning = /\.doc$/i.test(fileName) ? 'Il formato DOC tradizionale è binario e l’estrazione è euristica: controlla tutte le voci, l’ordine e gli importi. Se possibile, apri il file in Word e salvalo come DOCX.' : '';
   const warnings = [
     formatWarning,
@@ -732,7 +757,8 @@ export function parseQuoteText(rawText, fileName, db = {}, options = {}) {
   return {
     fileName, rawText: all, number, date: (hasLayout ? parseLayoutFields(layoutLines, all, db, fileName).date : '') || parseDate(dateRaw) || todayISO(), dateRaw,
     client, tax, address, place, payment: paymentFinal, vatRate, category, total: Math.max(0, Number(total) || 0),
-    title: structured.title, subtitle: structured.subtitle, intro: structured.intro, extraIntro: structured.extraIntro, closing: structured.closing,
+    title: structured.title, subtitle: structured.subtitle, intro: structured.intro, extraIntro: structured.extraIntro,
+    exclusions: structured.exclusions, executionTime: structured.executionTime, notes: structured.notes, closing: structured.closing,
     lines: structured.lines, extraLines: structured.extraLines, sections: structured.sections || [], warnings,
   };
 }
