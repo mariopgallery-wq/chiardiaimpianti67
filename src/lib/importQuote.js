@@ -30,6 +30,19 @@ const lineText = (line) => normalizeText(typeof line === 'string' ? line : line?
 const BULLET_PREFIX = /^(?:[-]|[•●▪▫◦‣∙·*■□✓✔☑]|\d+[.)]|e(?=\s+[A-ZÀ-ÖØ-Þ]))\s*/u;
 const isBulletLineText = (value) => BULLET_PREFIX.test(lineText(value));
 const removeBulletPrefix = (value) => lineText(value).replace(BULLET_PREFIX, '').trim();
+const numberedWorkSection = (value) => {
+  const match = lineText(value).match(/^(\d{1,2})[.)]\s+(.+)$/);
+  if (!match) return null;
+  const title = match[2].trim();
+  if (/(?:fornitura|installazione|posa|realizzazione|sopralluogo|collaudo|rimozione|smantellamento)\b/i.test(title)) return null;
+  const uppercaseHeading = title.replace(/[^\p{L}]/gu, '').length > 2 && title === title.toLocaleUpperCase('it-IT');
+  const sectionLanguage = /^(?:lavor[io]|opere|forniture|prestazioni|impianti|eventuali|integrazioni|extra|attivit[aà])\b/i.test(title);
+  return uppercaseHeading || sectionLanguage ? { number: match[1], title, optional: /\b(?:eventuali|integrazioni|extra|opzionali)\b/i.test(title) } : null;
+};
+const letteredWorkSubsection = (value) => {
+  const match = lineText(value).match(/^([A-Z])[.)]\s+(.+)$/);
+  return match && !amountAtEnd(match[2]).amount ? match[2].trim() : '';
+};
 const lineTextForRegion = (line, minX, maxX = 1) => {
   if (!Array.isArray(line?.segments) || !line.segments.length) return lineText(line);
   return normalizeText(line.segments.filter(segment => Number(segment.x ?? 0) >= minX && Number(segment.x ?? 0) < maxX).map(segment => segment.text || '').join(' '));
@@ -341,7 +354,7 @@ function joinPhysicalBodyLines(bodyLines) {
     const x = Number(rawLine.x ?? 0);
     const previousX = Number(previous?.x ?? x);
     const bullet = isBulletLineText(text);
-    const heading = /^(?:il\s+)?(?:preventivo include|preventivo comprende|tutto comprende|inoltre include|si precisa quanto segue|condizioni(?:\s+generali)?|note(?:\s+finali)?|fornitura di n\.?\s*\d)/i.test(text);
+    const heading = numberedWorkSection(text) || /^(?:il\s+)?(?:preventivo include|preventivo comprende|tutto comprende|inoltre include|si precisa quanto segue|condizioni(?:\s+generali)?|note(?:\s+finali)?|fornitura di n\.?\s*\d)/i.test(text);
     const threshold = Math.max(13, Number(rawLine.fontSize || 10) * 1.65);
     const previousIsTitle = previous && /^(?:preventivo per|offerta per|fornitura e posa in opera di)\b/i.test(previous.text);
     const continuation = previous && previous.page === Number(rawLine.page || 1) && gap >= 0 && gap <= threshold &&
@@ -372,12 +385,12 @@ function mergeMarkedBulletRows(paragraphs) {
   for (const row of paragraphs) {
     const text = lineText(row?.text);
     if (!text) continue;
-    if (currentBullet && isBoundary(text)) {
+    if (currentBullet && (isBoundary(text) || numberedWorkSection(text))) {
       flush();
       output.push({ ...row, text });
       continue;
     }
-    if (isBulletLineText(text)) {
+    if (isBulletLineText(text) && !numberedWorkSection(text)) {
       flush();
       currentBullet = { ...row, text: removeBulletPrefix(text), hasBullet: true };
       continue;
@@ -522,6 +535,7 @@ function extractStructuredBody(bodyLines, db) {
   const parseWorkRows = (items) => {
     const parsedRows = [];
     for (const item of items) {
+      if (numberedWorkSection(item) || letteredWorkSubsection(item)) continue;
       let rawDescription = removeBulletPrefix(item).replace(/^Vuotoe\s+pulizia\b/i, 'Vuoto e pulizia');
       const parsed = amountAtEnd(rawDescription);
       rawDescription = removeBulletPrefix(parsed.desc).replace(/^\d+[.)\-]\s*/, '').trim();
@@ -537,11 +551,78 @@ function extractStructuredBody(bodyLines, db) {
     }
     return parsedRows;
   };
-  const lines = parseWorkRows(remaining);
+  const sectionExtraRows = [...extraLines];
+  let lines = parseWorkRows(remaining);
   extraLines = parseWorkRows(extraLines);
   if (!closing && extraSectionClosing) closing = extraSectionClosing.replace(/^(?:altre condizioni|note finali|condizioni finali|condizioni generali|esclusioni)\s*:?\s*/i, '').trim();
+  const parseSectionRows = (items, defaultOptional = false, defaultTitle = '') => {
+    const result = [];
+    let activeSection = null;
+    let activeGroup = null;
+    const ensureSection = (title = defaultTitle, optional = defaultOptional) => {
+      if (!activeSection) {
+        activeSection = { id: `parsed-section-${result.length}`, title, optional, groups: [] };
+        result.push(activeSection);
+        activeGroup = { id: `parsed-group-${result.length}-0`, title: '', items: [] };
+        activeSection.groups.push(activeGroup);
+      }
+      return activeSection;
+    };
+    for (const rawValue of items) {
+      const raw = lineText(rawValue);
+      if (!raw) continue;
+      const heading = numberedWorkSection(raw);
+      if (heading) {
+        activeSection = { id: `parsed-section-${result.length}`, title: heading.title, optional: heading.optional || defaultOptional, groups: [] };
+        result.push(activeSection);
+        activeGroup = { id: `parsed-group-${result.length}-0`, title: '', items: [] };
+        activeSection.groups.push(activeGroup);
+        continue;
+      }
+      const subsection = letteredWorkSubsection(raw);
+      if (subsection && activeSection) {
+        activeGroup = { id: `parsed-group-${result.length}-${activeSection.groups.length}`, title: subsection, items: [] };
+        activeSection.groups.push(activeGroup);
+        continue;
+      }
+      if (!activeSection) ensureSection();
+      const row = parseWorkRows([raw])[0];
+      if (!row) continue;
+      const [title = '', ...descriptionParts] = String(row.desc || '').split(/\n+/);
+      const descriptionText = [title.trim(), ...descriptionParts].filter(Boolean).join('\n').trim();
+      const previousItem = activeGroup.items.at(-1);
+      const looksLikeDescription = row.amount === null && !row.quantity && previousItem && /^(?:\[|descrizione\b|dettagli\b|note\b|comprende\b|inclus[oaie]\b|sono inclus[oaie]\b)/i.test(raw.trim());
+      if (looksLikeDescription) {
+        previousItem.description = [previousItem.description, descriptionText].filter(Boolean).join('\n');
+        continue;
+      }
+      activeGroup.items.push({
+        id: `parsed-item-${result.length}-${activeGroup.items.length}`,
+        title: title.trim(), description: descriptionParts.join('\n').trim(),
+        quantity: row.quantity || '', internalPrice: row.amount, amount: row.amount, showPrice: row.amount !== null,
+      });
+    }
+    return result.map(section => ({ ...section, groups: section.groups.filter(group => group.title || group.items.length) }))
+      .filter(section => section.groups.length);
+  };
+  let sections = parseSectionRows(remaining);
+  const parsedExtraSections = parseSectionRows(sectionExtraRows, true, 'Integrazioni ed extra');
+  sections = [...sections, ...parsedExtraSections];
+  if (!sections.length && lines.length) {
+    sections = [{ id: 'parsed-section-0', title: '', optional: false, groups: [{ id: 'parsed-group-0-0', title: '', items: lines.map((row, index) => {
+      const [title = '', ...descriptionParts] = String(row.desc || '').split(/\n+/);
+      return { id: `parsed-item-0-${index}`, title: title.trim(), description: descriptionParts.join('\n').trim(), quantity: row.quantity || '', internalPrice: row.amount, amount: row.amount, showPrice: row.amount !== null };
+    }) }] }];
+  }
+  if (sections.length) {
+    const flattenSections = selected => selected.flatMap(section => (section.groups || []).flatMap(group => (group.items || []).map(item => ({
+      desc: [item.title, item.description].filter(Boolean).join('\n'), quantity: item.quantity || '', amount: item.amount ?? item.internalPrice ?? null,
+    }))));
+    lines = flattenSections(sections.filter(section => !section.optional));
+    extraLines = flattenSections(sections.filter(section => section.optional));
+  }
   if (!lines.length) lines.push({ desc: '', amount: null });
-  return { title, subtitle, intro, extraIntro, closing, lines, extraLines };
+  return { title, subtitle, intro, extraIntro, closing, lines, extraLines, sections };
 }
 
 export function parseQuoteText(rawText, fileName, db = {}, options = {}) {
@@ -629,10 +710,11 @@ export function parseQuoteText(rawText, fileName, db = {}, options = {}) {
   // In PDF posizionali i valori economici della testata/footer non devono mai entrare nelle descrizioni.
   let total = summary.net ?? summary.total;
   if (total === null) {
-    const sum = structured.lines.reduce((acc, line) => acc + (line.amount || 0), 0);
+    const sum = [...structured.lines, ...structured.extraLines].reduce((acc, line) => acc + (line.amount || 0), 0);
     total = sum > 0 ? Math.round((sum + Number.EPSILON) * 100) / 100 : 0;
   }
-  const category = categoryFromText(`${structured.title}\n${structured.subtitle}`) || categoryFromText(bodyText) || 'Impianto elettrico';
+  const explicitCategory = lines.find(text => /^settore\b/i.test(lineText(text))) || '';
+  const category = categoryFromText(`${structured.title}\n${structured.subtitle}`) || categoryFromText(explicitCategory) || categoryFromText(bodyText) || 'Generale';
   const vatRate = Number(summary.vatRate ?? db?.settings?.defaultVat ?? 10);
   const paymentFinal = payment || '';
   const formatWarning = /\.doc$/i.test(fileName) ? 'Il formato DOC tradizionale è binario e l’estrazione è euristica: controlla tutte le voci, l’ordine e gli importi. Se possibile, apri il file in Word e salvalo come DOCX.' : '';
@@ -651,7 +733,7 @@ export function parseQuoteText(rawText, fileName, db = {}, options = {}) {
     fileName, rawText: all, number, date: (hasLayout ? parseLayoutFields(layoutLines, all, db, fileName).date : '') || parseDate(dateRaw) || todayISO(), dateRaw,
     client, tax, address, place, payment: paymentFinal, vatRate, category, total: Math.max(0, Number(total) || 0),
     title: structured.title, subtitle: structured.subtitle, intro: structured.intro, extraIntro: structured.extraIntro, closing: structured.closing,
-    lines: structured.lines, extraLines: structured.extraLines, warnings,
+    lines: structured.lines, extraLines: structured.extraLines, sections: structured.sections || [], warnings,
   };
 }
 
