@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 
-test('security hardening preserves document markup, print handlers and print styles', async () => {
+test('quote model keeps the new A4 print structure and declaration print invariants', async () => {
   const verification = JSON.parse(await read('../VERIFICA-RIFATTORIZZAZIONE.json'));
 
   for (const [file, expectedHash] of Object.entries(verification.print_sensitive_files_sha256_unchanged)) {
@@ -21,11 +21,15 @@ test('security hardening preserves document markup, print handlers and print sty
   assert.equal(sha256(declarationPrint), verification.declaration_print_handler_sha256);
 
   const quoteDocument = await read('../src/features/quotes/QuoteDocument.jsx');
-  const quoteBody = quoteDocument.slice(quoteDocument.indexOf('function safeFilenamePart('))
-    .replace('export function buildQuotePdfBasename(', 'function buildQuotePdfBasename(')
-    .replace('export default function QuoteDocument(', 'function QuoteDocument(')
-    .trim();
-  assert.equal(sha256(quoteBody), verification.quote_document_component_sha256);
+  assert.match(quoteDocument, /className="quote-document quote-model-document"/);
+  assert.match(quoteDocument, /regularSections\.map\(\(section, index\) => <Section/);
+  assert.match(quoteDocument, /optionalSections\.map\(\(section, index\) => <Section/);
+  assert.match(quoteDocument, /TOTALE GENERALE IVA INCLUSA/);
+  assert.doesNotMatch(quoteDocument, /Subtotale|SUBTOTALE/);
+
+  const styles = await read('../src/styles.css');
+  assert.match(styles, /@page \{ size: A4 portrait;/);
+  assert.match(styles, /#quote-document\.quote-model-document/);
 
   const app = await read('../src/App.jsx');
   const quotePrint = app.match(/  const printQuote = \(\) => \{[\s\S]*?\n  \};/)?.[0];
