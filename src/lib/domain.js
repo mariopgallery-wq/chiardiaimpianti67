@@ -73,7 +73,8 @@ export function normalizeDb(value) {
       phone: String(q.phone || ''), email: String(q.email || ''), pec: String(q.pec || ''),
       title: ['Preventivo per fornitura e posa in opera di', 'Preventivo per fornitura e posa in opera'].includes(String(q.title || '').trim()) ? '' : String(q.title || ''),
       subtitle: String(q.subtitle || ''), intro: String(q.intro || '').trim() === 'Si precisa quanto segue:' ? '' : String(q.intro || ''),
-      extraIntro: String(q.extraIntro || ''), closing: String(q.closing || ''),
+      extraIntro: String(q.extraIntro || ''), exclusions: String(q.exclusions || ''),
+      executionTime: String(q.executionTime || ''), notes: String(q.notes || ''), closing: String(q.closing || ''),
       payment: String(q.payment ?? settings.payment ?? DEFAULT_SETTINGS.payment),
       folderId: String(q.folderId || ''),
       lines: Array.isArray(q.lines) ? q.lines.filter(line => line && typeof line === 'object' && !Array.isArray(line)).map((line, lineIndex) => ({
@@ -240,7 +241,7 @@ export function newDraft(db = defaultDb()) {
     status: 'Bozza', payment: settings.payment || '',
     client: '', address: '', tax: '', place: '', phone: '', email: '', pec: '',
     title: '',
-    subtitle: '', intro: '', extraIntro: '',
+    subtitle: '', intro: '', extraIntro: '', exclusions: '', executionTime: '', notes: '',
     formats: {}, validityDays: 30,
     sections: [],
     // Legacy aliases stay available for old archive integrations and backups.
