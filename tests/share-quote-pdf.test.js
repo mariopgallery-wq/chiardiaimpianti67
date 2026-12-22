@@ -11,15 +11,15 @@ const sampleQuote = {
   category: 'Impianto elettrico',
   payment: 'Bonifico bancario',
   title: 'Preventivo per fornitura e posa in opera',
-  subtitle: '',
+  subtitle: 'Impianto elettrico per abitazione',
   intro: 'Si precisa quanto segue:\n- La valutazione è stata fatta in base alla qualità dei lavori.',
   lines: [
-    { id: 'one', desc: '', quantity: '2', internalPrice: 125.5, showPrice: true },
-    { id: 'two', desc: '', quantity: '1', internalPrice: 0, showPrice: false },
+    { id: 'one', desc: 'Fornitura e posa di materiale elettrico', quantity: '2', internalPrice: 125.5, showPrice: true },
+    { id: 'two', desc: 'Collegamento e verifica dell’impianto', quantity: '1', internalPrice: 0, showPrice: false },
   ],
   extraIntro: 'Lavorazioni concordate durante il sopralluogo.',
   extraLines: [{ id: 'three', desc: 'Installazione di un componente aggiuntivo', quantity: '1', internalPrice: 30, showPrice: true }],
-  closing: '',
+  closing: 'Validità del preventivo: 30 giorni.',
   net: 281,
   vatRate: 10,
 };
@@ -47,15 +47,18 @@ test('shared quote PDF keeps the A4 model and Italian currency characters withou
   assert.match(pdf, /7175616C6974E0/); // qualità in WinAnsi.
   assert.match(pdf, /50524556454E5449564F/); // PREVENTIVO.
   assert.match(pdf, /52494550494C4F474F2045434F4E4F4D49434F/); // Final economic summary.
+  const sectionTotalLabel = Buffer.from('Totale Lavorazioni previste (IVA esclusa)', 'latin1').toString('hex').toUpperCase();
+  assert.ok(pdf.includes(sectionTotalLabel), 'dynamic section totals appear in the final economic summary');
+  assert.match(pdf, /2B2080A033302C3030/); // Optional work prices carry the PDF model's plus sign.
   assert.doesNotMatch(pdf, /537562746F74616C65/i); // No per-section subtotals.
-  assert.match(pdf, /506167696E612031202F2031/); // Pagina 1 / 1.
+  assert.match(pdf, /506167696E612031202F20[1-9]/); // First page is numbered against the full PDF.
   assert.doesNotMatch(pdf, /\?/);
 });
 
 test('shared quote PDF paginates long work descriptions and includes every row', async () => {
   const lines = Array.from({ length: 42 }, (_, index) => ({
     id: `row-${index}`,
-    desc: `Lavorazione ${index + 1}: `,
+    desc: `Lavorazione ${index + 1}: fornitura, posa e collegamento del materiale elettrico richiesto per il completamento dell’impianto.`,
     quantity: '1',
     internalPrice: null,
     showPrice: false,
@@ -67,4 +70,28 @@ test('shared quote PDF paginates long work descriptions and includes every row',
   assert.match(pdf, /\/Count [2-9]/);
   assert.match(pdf, /506167696E612031202F20[2-9]/); // Pagina 1 / N.
   assert.match(pdf, /506167696E612032202F20[2-9]/); // Pagina 2 / N.
+});
+
+test('shared quote PDF omits empty conditions unless their print flag is enabled', async () => {
+  const quote = { ...sampleQuote, exclusions: '', executionTime: '', payment: '', notes: '', closing: '', showEmptyConditions: {} };
+  const hiddenPdf = new TextDecoder().decode(await (await createQuotePdf(quote, sampleSettings)).arrayBuffer());
+  const conditionsHeading = Buffer.from('CONDIZIONI GENERALI ED ESCLUSIONI', 'latin1').toString('hex').toUpperCase();
+  const exclusionsLabel = Buffer.from('Esclusioni:', 'latin1').toString('hex').toUpperCase();
+  assert.doesNotMatch(hiddenPdf, new RegExp(conditionsHeading));
+  assert.doesNotMatch(hiddenPdf, new RegExp(exclusionsLabel));
+
+  const visiblePdf = new TextDecoder().decode(await (await createQuotePdf({ ...quote, showEmptyConditions: { exclusions: true } }, sampleSettings)).arrayBuffer());
+  assert.match(visiblePdf, new RegExp(conditionsHeading));
+  assert.match(visiblePdf, new RegExp(exclusionsLabel));
+});
+
+test('shared quote PDF hides empty section totals unless their section flag is enabled', async () => {
+  const section = { id: 'work', title: 'Lavorazioni', showTotalWhenEmpty: false, groups: [{ id: 'group', items: [{ id: 'item', title: 'Voce senza importo', internalPrice: null }] }] };
+  const quote = { ...sampleQuote, sections: [section], lines: [], extraLines: [], net: 0, payment: '', exclusions: '', executionTime: '', notes: '', closing: '' };
+  const totalLabel = Buffer.from('Totale Lavorazioni (IVA esclusa)', 'latin1').toString('hex').toUpperCase();
+  const hiddenPdf = new TextDecoder().decode(await (await createQuotePdf(quote, sampleSettings)).arrayBuffer());
+  assert.doesNotMatch(hiddenPdf, new RegExp(totalLabel));
+
+  const visiblePdf = new TextDecoder().decode(await (await createQuotePdf({ ...quote, sections: [{ ...section, showTotalWhenEmpty: true }] }, sampleSettings)).arrayBuffer());
+  assert.match(visiblePdf, new RegExp(totalLabel));
 });
