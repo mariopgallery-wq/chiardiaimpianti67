@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newDraft, defaultDb, normalizeDb } from '../src/lib/domain.js';
-import { flattenQuoteSections, normalizeQuoteSections, quoteSectionsFor } from '../src/lib/quoteSections.js';
+import { flattenQuoteSections, normalizeQuoteSections, normalizeTextFormat, quoteSectionHasPrice, quoteSectionPriceTotal, quoteSectionsFor } from '../src/lib/quoteSections.js';
 import { extractStructuredBody } from '../src/lib/importQuote.js';
 
 test('new quote starts with no predefined electrical or hydraulic section', () => {
@@ -30,6 +30,20 @@ test('normalization preserves nested sections, optional sections, item prices an
   assert.equal(rows[0].internalPrice, 125.5);
   assert.equal(rows[0].titleFormat.align, 'right');
   assert.equal(rows[0].titleFormat.underline, true);
+});
+
+test('description formatting preserves bullet lists, line spacing and list spacing', () => {
+  const sections = normalizeQuoteSections([{ groups: [{ items: [{
+    description: 'Prima riga\nSeconda riga',
+    descriptionFormat: { bulletList: true, lineSpacing: 1.75, listSpacing: 8 },
+  }] }] }]);
+  const format = sections[0].groups[0].items[0].descriptionFormat;
+  assert.equal(format.bulletList, true);
+  assert.equal(format.lineSpacing, 1.75);
+  assert.equal(format.listSpacing, 8);
+  assert.deepEqual(normalizeTextFormat({ bulletList: true, lineSpacing: 9, listSpacing: 80 }), {
+    fontSize: 11, bold: false, italic: false, underline: false, align: 'left', bulletList: true, lineSpacing: 2, listSpacing: 16,
+  });
 });
 
 test('quote parser keeps numbered work sections and lettered groups separate and removes group subtotals', () => {
@@ -64,4 +78,15 @@ test('legacy flat quote rows migrate into editable sections without losing quant
   assert.equal(quote.sections[0].groups[0].items[0].description, 'Dettaglio');
   assert.equal(quote.sections[0].groups[0].items[0].quantity, '3');
   assert.equal(quote.sections[0].groups[0].items[0].internalPrice, 72);
+});
+
+test('economic section totals aggregate entered line prices without requiring printed line prices', () => {
+  const section = normalizeQuoteSections([{ title: 'Lavori', groups: [{ items: [
+    { title: 'Voce uno', internalPrice: 125.5, showPrice: false },
+    { title: 'Voce due', internalPrice: 24.5, showPrice: true },
+    { title: 'Senza importo', internalPrice: null },
+  ] }] }])[0];
+  assert.equal(quoteSectionPriceTotal(section), 150);
+  assert.equal(quoteSectionHasPrice(section), true);
+  assert.equal(quoteSectionHasPrice(normalizeQuoteSections([{ groups: [{ items: [{ title: 'Senza importo' }] }] }])[0]), false);
 });
