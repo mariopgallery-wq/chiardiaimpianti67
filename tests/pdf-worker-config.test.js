@@ -152,7 +152,8 @@ test('editor catalog suggestions combine catalog and saved quotes only within th
 test('quote item layout reserves a consistent description and price column', async () => {
   const css = await read('../src/styles.css');
   const document = await read('../src/features/quotes/QuoteDocument.jsx');
-  assert.match(document, /className="quote-model-item"/);
+  assert.match(document, /className=\{`quote-model-item\$\{showPrice \? ' has-visible-price' : ''\}`\}/);
+  assert.match(document, /\{showPrice && <div className="quote-model-item-price"/);
   assert.match(document, /itemPrice\(item\)/);
   assert.match(css, /\.quote-model-item\s*\{[^}]*grid-template-columns:\s*minmax\(0,1fr\) 92px/s);
 });
