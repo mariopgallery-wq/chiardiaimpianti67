@@ -19,6 +19,7 @@ test('empty default condition fields are carried into both quote document output
   const document = await read('../src/features/quotes/QuoteDocument.jsx');
   const sharePdf = await read('../src/lib/shareQuotePdf.js');
   const domain = await read('../src/lib/domain.js');
+  const conditions = await read('../src/lib/quoteConditions.js');
 
   assert.match(domain, /closing: ''/);
   assert.match(domain, /exclusions: ''/);
@@ -27,10 +28,9 @@ test('empty default condition fields are carried into both quote document output
   assert.match(app, /id="q-exclusions" label="Esclusioni"/);
   assert.match(app, /id="q-execution-time" label="Tempi di esecuzione"/);
   assert.match(app, /id="q-notes" label="Note"/);
-  assert.match(document, /label: 'Esclusioni', value: draft\.exclusions/);
-  assert.match(document, /label: 'Tempi di esecuzione', value: draft\.executionTime/);
-  assert.match(document, /label: 'Modalità di pagamento', value: draft\.payment/);
-  assert.match(sharePdf, /value: quote\.exclusions/);
-  assert.match(sharePdf, /value: quote\.executionTime/);
-  assert.match(sharePdf, /value: quote\.payment/);
+  assert.match(document, /visibleQuoteConditions\(draft\)/);
+  assert.match(sharePdf, /visibleQuoteConditions\(quote\)/);
+  assert.match(conditions, /\['exclusions', 'Esclusioni'\]/);
+  assert.match(conditions, /\['executionTime', 'Tempi di esecuzione'\]/);
+  assert.match(conditions, /\['payment', 'Modalità di pagamento'\]/);
 });
