@@ -1,3 +1,5 @@
+import { sanitizeRichHtml } from './richText.js';
+
 const DEFAULT_FORMAT = Object.freeze({ fontSize: 11, bold: false, italic: false, underline: false, align: 'left', bulletList: false, lineSpacing: 1.4, listSpacing: 4 });
 const ALIGNMENTS = new Set(['left', 'center', 'right', 'justify']);
 
@@ -13,6 +15,7 @@ export function normalizeTextFormat(value = {}) {
     bulletList: source.bulletList === true,
     lineSpacing: Number.isFinite(Number(source.lineSpacing)) ? Math.max(1, Math.min(2, Number(source.lineSpacing))) : DEFAULT_FORMAT.lineSpacing,
     listSpacing: Number.isFinite(Number(source.listSpacing)) ? Math.max(0, Math.min(16, Number(source.listSpacing))) : DEFAULT_FORMAT.listSpacing,
+    ...(typeof source.richHtml === 'string' ? { richHtml: sanitizeRichHtml(source.richHtml) } : {}),
   };
 }
 
@@ -45,7 +48,6 @@ export function newQuoteGroup(overrides = {}) {
 export function newQuoteSection({ optional = false, ...overrides } = {}) {
   return {
     id: uid('section'), title: '', optional,
-    showTotalWhenEmpty: false,
     format: normalizeTextFormat({ fontSize: 15, bold: true }),
     groups: [newQuoteGroup()],
     ...overrides,
@@ -65,6 +67,8 @@ function safeRow(row = {}, index = 0, prefix = 'item') {
     quantity: String(row.quantity ?? ''),
     internalPrice: row.internalPrice !== undefined ? row.internalPrice : (row.amount ?? null),
     showPrice: row.showPrice === true,
+    showTitle: row.showTitle !== false,
+    showDescription: row.showDescription !== false,
     titleFormat: normalizeTextFormat(row.titleFormat || row.format || { fontSize: 11, bold: true }),
     descriptionFormat: normalizeTextFormat(row.descriptionFormat || { fontSize: 10 }),
   };
@@ -78,6 +82,7 @@ export function normalizeQuoteSections(sections = []) {
       ...group,
       id: String(group?.id || `group-${sectionIndex}-${groupIndex}`),
       title: String(group?.title || ''),
+      showInDocument: group?.showInDocument !== false,
       format: normalizeTextFormat(group?.format || { fontSize: 11, bold: true }),
       items: (Array.isArray(group?.items) ? group.items : []).filter(item => item && typeof item === 'object').map((item, itemIndex) => safeRow(item, itemIndex, `section-${sectionIndex}-group-${groupIndex}`)),
     }));
@@ -89,7 +94,7 @@ export function normalizeQuoteSections(sections = []) {
       id: String(section.id || `section-${sectionIndex}`),
       title: String(section.title || section.name || ''),
       optional: section.optional === true,
-      showTotalWhenEmpty: section.showTotalWhenEmpty === true,
+      showInDocument: section.showInDocument !== false,
       format: normalizeTextFormat(section.format || { fontSize: 15, bold: true }),
       groups,
     };
