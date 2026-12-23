@@ -46,9 +46,10 @@ test('shared quote PDF keeps the A4 model and Italian currency characters withou
   assert.match(pdf, /<80A0/); // € and the non-breaking space emitted by it-IT currency formatting.
   assert.match(pdf, /7175616C6974E0/); // qualità in WinAnsi.
   assert.match(pdf, /50524556454E5449564F/); // PREVENTIVO.
-  assert.match(pdf, /52494550494C4F474F2045434F4E4F4D49434F/); // Final economic summary.
+  assert.match(pdf, /502031322E3236/); // Large P quote number.
+  assert.match(pdf, /544F54414C452050524556454E5449564F202B20495641/); // Single final total line.
   const sectionTotalLabel = Buffer.from('Totale Lavorazioni previste (IVA esclusa)', 'latin1').toString('hex').toUpperCase();
-  assert.ok(pdf.includes(sectionTotalLabel), 'dynamic section totals appear in the final economic summary');
+  assert.ok(!pdf.includes(sectionTotalLabel), 'the document never prints per-section subtotals');
   assert.match(pdf, /2B2080A033302C3030/); // Optional work prices carry the PDF model's plus sign.
   assert.doesNotMatch(pdf, /537562746F74616C65/i); // No per-section subtotals.
   assert.match(pdf, /506167696E612031202F20[1-9]/); // First page is numbered against the full PDF.
@@ -85,7 +86,7 @@ test('shared quote PDF omits empty conditions unless their print flag is enabled
   assert.match(visiblePdf, new RegExp(exclusionsLabel));
 });
 
-test('shared quote PDF hides empty section totals unless their section flag is enabled', async () => {
+test('shared quote PDF never prints per-section subtotals even when the legacy section flag is enabled', async () => {
   const section = { id: 'work', title: 'Lavorazioni', showTotalWhenEmpty: false, groups: [{ id: 'group', items: [{ id: 'item', title: 'Voce senza importo', internalPrice: null }] }] };
   const quote = { ...sampleQuote, sections: [section], lines: [], extraLines: [], net: 0, payment: '', exclusions: '', executionTime: '', notes: '', closing: '' };
   const totalLabel = Buffer.from('Totale Lavorazioni (IVA esclusa)', 'latin1').toString('hex').toUpperCase();
@@ -93,5 +94,46 @@ test('shared quote PDF hides empty section totals unless their section flag is e
   assert.doesNotMatch(hiddenPdf, new RegExp(totalLabel));
 
   const visiblePdf = new TextDecoder().decode(await (await createQuotePdf({ ...quote, sections: [{ ...section, showTotalWhenEmpty: true }] }, sampleSettings)).arrayBuffer());
-  assert.match(visiblePdf, new RegExp(totalLabel));
+  assert.doesNotMatch(visiblePdf, new RegExp(totalLabel));
+});
+
+test('shared quote PDF honors visibility switches while keeping company and customer blocks', async () => {
+  const quote = {
+    ...sampleQuote,
+    title: 'OGGETTO DA NASCONDERE', subtitle: 'MATERIALI DA NASCONDERE', intro: 'INTRO DA NASCONDERE',
+    sections: [{ id: 'hidden', title: 'SEZIONE DA NASCONDERE', groups: [] }], lines: [], extraLines: [],
+    exclusions: 'ESCLUSIONI DA NASCONDERE', executionTime: '', payment: '', notes: '', closing: '',
+    visibility: {
+      documentTitle: false, number: false, date: false, validity: false, title: false, subtitle: false, intro: false,
+      sections: false, economics: false, exclusions: false, executionTime: false, payment: false,
+      notes: false, closing: false, placeDate: false, supplierSignature: false, clientSignature: false,
+    },
+  };
+  const pdf = new TextDecoder().decode(await (await createQuotePdf(quote, sampleSettings)).arrayBuffer());
+  const encoded = value => Buffer.from([...value].map(character => character === '’' ? 0x92 : character === '—' ? 0x97 : character.charCodeAt(0))).toString('hex').toUpperCase();
+  for (const hidden of ['PREVENTIVO', 'OGGETTO DA NASCONDERE', 'MATERIALI DA NASCONDERE', 'INTRO DA NASCONDERE', 'SEZIONE DA NASCONDERE', 'ESCLUSIONI DA NASCONDERE', 'Luogo e data:']) {
+    assert.doesNotMatch(pdf, new RegExp(encoded(hidden)));
+  }
+  assert.match(pdf, new RegExp(encoded('Mario Rossi')));
+  assert.match(pdf, new RegExp(encoded('CHIARADIA IMPIANTI')));
+});
+
+test('shared quote PDF independently hides scope fields and places date before the signature space', async () => {
+  const quote = {
+    ...sampleQuote,
+    title: 'OGGETTO VISIBILITA TEST', subtitle: 'MATERIALI VISIBILITA TEST', intro: '',
+    sections: [], lines: [], extraLines: [], exclusions: '', executionTime: '', payment: '', notes: '', closing: '',
+  };
+  const encoded = value => Buffer.from([...value].map(character => character === '’' ? 0x92 : character === '—' ? 0x97 : character.charCodeAt(0))).toString('hex').toUpperCase();
+  const shownPdf = new TextDecoder().decode(await (await createQuotePdf(quote, sampleSettings)).arrayBuffer());
+  assert.match(shownPdf, new RegExp(encoded('OGGETTO VISIBILITA TEST')));
+  assert.match(shownPdf, new RegExp(encoded('MATERIALI VISIBILITA TEST')));
+
+  const hiddenPdf = new TextDecoder().decode(await (await createQuotePdf({ ...quote, showScopeTitle: false, showScopeSubtitle: false }, sampleSettings)).arrayBuffer());
+  assert.doesNotMatch(hiddenPdf, new RegExp(encoded('Oggetto dell’intervento:')));
+  assert.doesNotMatch(hiddenPdf, new RegExp(encoded('Materiali e dotazioni inclusi:')));
+  assert.doesNotMatch(hiddenPdf, new RegExp(encoded('OGGETTO VISIBILITA TEST')));
+  assert.doesNotMatch(hiddenPdf, new RegExp(encoded('MATERIALI VISIBILITA TEST')));
+  assert.ok(hiddenPdf.indexOf(encoded('Luogo e data:')) < hiddenPdf.indexOf(encoded('Per Accettazione')));
+  assert.doesNotMatch(hiddenPdf, new RegExp(encoded('Luogo e data: __________________ — Timbro e Firma')));
 });
