@@ -678,12 +678,12 @@ img { max-width:100%; }
 
 /* Modello preventivo personalizzabile, basato sul PDF aziendale fornito. */
 .quote-model-document { width: 100%; max-width: 780px; min-height: 1000px; margin: 0 auto; padding: 40px 42px 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 0; color: #20232a; background: #fff; font: 11px/1.42 Arial, Helvetica, sans-serif; }
-.quote-model-header { min-height: 113px; display: flex; align-items: center; justify-content: space-between; gap: 22px; }
+.quote-model-header { min-height: 137px; display: flex; align-items: center; justify-content: space-between; gap: 22px; }
 .quote-model-logo-wrap { width: 45%; height: 94px; display: flex; align-items: center; justify-content: flex-start; overflow: hidden; }
 .quote-model-logo { display: block; width: 100%; max-width: 285px; max-height: 90px; object-fit: contain; object-position: left center; }
 .quote-model-heading { width: 55%; text-align: right; line-height: 1.45; }
 .quote-model-kicker { color: #c68600; font-size: 15px; font-weight: 800; letter-spacing: 1.2px; }
-.quote-model-heading-title { margin: 2px 0 3px; color: #151515; font-size: 31px; font-weight: 800; line-height: 1.08; letter-spacing: .3px; }
+.quote-model-heading-title { margin: 0 0 1px; color: #151515; font-size: 20px; font-weight: 800; line-height: 1.08; letter-spacing: .3px; }
 .quote-model-number-date, .quote-model-validity { color: #465064; font-size: 12px; }
 .quote-model-number-date span { padding: 0 3px; }
 .quote-model-rule { height: 2px; flex: 0 0 2px; background: #151515; margin: 9px 0 19px; }
@@ -733,6 +733,8 @@ img { max-width:100%; }
 .quote-model-condition-value { display: inline-block; max-width: 100%; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
 .quote-model-signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 16px; break-inside: avoid-page; page-break-inside: avoid; }
 .quote-model-signatures > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.quote-model-signatures > .quote-model-place-date { grid-column: 1 / -1; display: flex; flex-direction: row; align-items: baseline; gap: 5px; margin: 0 0 12mm; color: #687284; font-size: 11px; text-align: left; }
+.quote-model-place-date span { display: inline-block; width: 65mm; max-width: 70%; height: .86em; border-bottom: 1px solid #656b74; }
 .quote-model-signatures strong { min-height: 17px; font-size: 12px; }
 .quote-model-signatures span { color: #687284; font-size: 11px; }
 .quote-model-signature-line { width: 90mm; max-width: 100%; height: 30px; border-bottom: 1px solid #656b74; }
@@ -980,16 +982,69 @@ img { max-width:100%; }
 .declaration-empty strong{color:var(--text,#172033)}
 @media(max-width:760px){.declaration-card{align-items:flex-start;flex-wrap:wrap}.declaration-card-actions{width:100%;justify-content:flex-end}.declaration-card-main{flex-basis:calc(100% - 60px)}}
 
+.quote-word-toolbar{margin:0 0 13px;padding:13px 15px;border:1px solid #dfe5ee;border-radius:12px;background:linear-gradient(180deg,#fff,#f8faff);box-shadow:0 5px 16px rgba(27,42,67,.05)}
+.quote-word-toolbar-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.quote-word-toolbar-heading>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.quote-word-toolbar-heading strong{color:#24334e;font-size:12px}
+.quote-word-toolbar-heading span{color:#748197;font-size:10px}
+.quote-word-toolbar-badge{padding:4px 7px;border-radius:5px;background:#edf2fb;color:#506484!important;font-size:8px!important;font-weight:800;letter-spacing:.5px;white-space:nowrap}
+.quote-word-toolbar-controls{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.quote-word-size{display:flex;flex-direction:column;gap:3px;color:#778399;font-size:9px;font-weight:700}
+.quote-word-size select{height:31px;min-width:67px;padding:4px 7px;border:1px solid #d7deea;border-radius:6px;color:#2d3d57;background:#fff;font-size:10px}
+.quote-word-button{display:inline-flex;align-items:center;justify-content:center;width:32px;height:31px;padding:0;border:1px solid #d7deea;border-radius:6px;color:#33435e;background:#fff;cursor:pointer}
+.quote-word-button:hover:not(:disabled){border-color:#9fb1ce;background:#f1f5fb;color:#19286f}
+.quote-word-button:disabled,.quote-word-size select:disabled{opacity:.48;cursor:default}
+.quote-word-separator{width:1px;height:22px;margin:0 3px;background:#dce2eb}
+.quote-word-toolbar-note{margin:9px 0 0;color:#7a8799;font-size:9px;line-height:1.45}
+.rich-editable{display:block;min-height:62px;max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4;cursor:text}
+.rich-editable:focus{outline:2px solid rgba(58,91,157,.19);border-color:#8098c5}
+.rich-editable:empty:before{content:attr(data-placeholder);color:#9aa5b5;pointer-events:none}
+.rich-editable div,.rich-editable p{min-height:1em}
+.rich-editable ul,.rich-editable ol{margin:0;padding-left:22px}
+.rich-editable li{margin-bottom:var(--rich-list-spacing,4px)}
+.quote-model-heading-number{color:#20232a;font-size:44px;font-weight:800;line-height:1.02;letter-spacing:-1.3px}
+.quote-model-heading-date{margin-top:5px;color:#20232a;font-size:25px;font-weight:800;line-height:1.08}
+.quote-model-validity{margin-top:7px}
+.quote-model-economic{display:flex;align-items:baseline;justify-content:flex-end;gap:9px;margin-top:12px;padding:8px 0;border-top:2px solid #e6a900;color:#20232a;font-size:13px}
+.quote-model-economic strong{font-weight:800}
+.quote-model-economic span{font-size:15px;font-weight:800;white-space:nowrap}
+.quote-model-rich-description div,.quote-model-rich-description p{margin:0 0 var(--rich-list-spacing,0px);white-space:pre-wrap}
+.quote-model-rich-description ul,.quote-model-rich-description ol{margin:0;padding-left:1.55em}
+.quote-model-rich-description li{margin-bottom:var(--rich-list-spacing,4px);white-space:normal}
+.quote-model-rich-description li:last-child{margin-bottom:0}
+.quote-visibility-card{margin-bottom:14px}
+.quote-visibility-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px 12px}
+.quote-visibility-option{display:flex;align-items:center;gap:7px;min-width:0;padding:7px 8px;border:1px solid #e6eaf0;border-radius:7px;background:#fbfcfe;color:#40506a;font-size:10px;font-weight:600;cursor:pointer}
+.quote-visibility-option input{width:14px;height:14px;flex:0 0 14px;margin:0;accent-color:#19286f}
+.quote-visibility-option span{min-width:0;line-height:1.35}
+.quote-visibility-fixed{display:flex;align-items:center;gap:6px;margin-top:10px;color:#718096;font-size:9px}
+.quote-visibility-fixed svg{color:#448b6b}
+.quote-item-visible-toggle{margin:3px 0 0;white-space:nowrap}
+.quote-section-editor-heading .quote-item-visible-toggle,.quote-group-editor-heading .quote-item-visible-toggle{align-self:center;margin:0}
+.quote-group-editor-heading .rich-text-field{flex:1;min-width:0}
+.quote-group-editor-heading .quote-item-visible-toggle{font-size:9px}
+@media(max-width:1150px){.quote-visibility-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.quote-word-toolbar{padding:11px 10px}.quote-word-toolbar-controls{gap:4px}.quote-word-button{width:29px;height:29px}.quote-word-size select{height:29px}.quote-visibility-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.quote-visibility-option{padding:7px 6px;font-size:9px}.quote-model-heading-number{font-size:32px}.quote-model-heading-date{font-size:18px}.quote-model-economic{font-size:10px;gap:5px}.quote-model-economic span{font-size:11px}.quote-section-editor-heading{flex-wrap:wrap}.quote-group-editor-heading{align-items:center;flex-wrap:wrap}.quote-item-visible-toggle{font-size:9px}}
+@media print{
+  .quote-word-toolbar,.quote-visibility-card{display:none!important}
+  #quote-document .quote-model-heading-number{font-size:31pt!important;line-height:1.02!important;letter-spacing:-.7pt!important}
+  #quote-document .quote-model-heading-date{margin-top:1mm!important;font-size:17pt!important}
+  #quote-document .quote-model-economic{margin-top:3mm!important;padding:2mm 0!important;font-size:10pt!important}
+  #quote-document .quote-model-economic span{font-size:11pt!important}
+  #quote-document .quote-model-rich-description div,#quote-document .quote-model-rich-description p{margin-bottom:var(--rich-list-spacing,0px)!important}
+  #quote-document .quote-model-rich-description li{margin-bottom:var(--rich-list-spacing,4px)!important}
+}
+
 .quote-summary-text{display:-webkit-box;max-width:310px;margin-top:3px;overflow:hidden;color:#77849a;font-size:10px;font-weight:500;line-height:1.35;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 
 @page { size: A4 portrait; margin: 13mm 13mm 15mm; }
 @media print {
   #quote-document.quote-model-document { display: block !important; box-sizing: border-box !important; width: 100% !important; max-width: none !important; min-width: 0 !important; min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important; color: #20232a !important; background: #fff !important; font: 9.5pt/1.3 Arial, Helvetica, sans-serif !important; overflow: visible !important; box-shadow: none !important; }
-  #quote-document .quote-model-header { min-height: 31mm !important; gap: 8mm !important; break-inside: avoid !important; page-break-inside: avoid !important; }
+  #quote-document .quote-model-header { min-height: 34mm !important; gap: 8mm !important; break-inside: avoid !important; page-break-inside: avoid !important; }
   #quote-document .quote-model-logo-wrap { height: 25mm !important; }
   #quote-document .quote-model-logo { max-width: 75mm !important; max-height: 24mm !important; }
   #quote-document .quote-model-kicker { font-size: 11pt !important; }
-  #quote-document .quote-model-heading-title { font-size: 23pt !important; }
+  #quote-document .quote-model-heading-title { margin-bottom: .8mm !important; font-size: 13pt !important; }
   #quote-document .quote-model-number-date, #quote-document .quote-model-validity { font-size: 9pt !important; }
   #quote-document .quote-model-rule { margin: 2mm 0 5mm !important; }
   #quote-document .quote-model-parties { margin-bottom: 5mm !important; break-inside: avoid !important; page-break-inside: avoid !important; }
@@ -1015,6 +1070,7 @@ img { max-width:100%; }
   #quote-document .quote-model-terms { margin-top: 5mm !important; break-inside: avoid !important; page-break-inside: avoid !important; }
   #quote-document .quote-model-terms li { margin-bottom: 1.5mm !important; font-size: 8.7pt !important; }
   #quote-document .quote-model-signatures { margin-top: 4mm !important; break-inside: avoid !important; page-break-inside: avoid !important; }
+  #quote-document .quote-model-place-date { margin-bottom: 14mm !important; font-size: 8pt !important; }
   #quote-document .quote-model-signatures strong { font-size: 9pt !important; }
   #quote-document .quote-model-signatures span { font-size: 8pt !important; }
   #quote-document .quote-model-signature-line { height: 8mm !important; }
