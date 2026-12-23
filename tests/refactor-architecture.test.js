@@ -1,3 +1,4 @@
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -16,7 +17,7 @@ test('quote model keeps the new A4 print structure and declaration print invaria
   const declaration = await read('../src/DeclarationWorkspace.jsx');
   const declarationMarkup = declaration.slice(declaration.indexOf('function PageHeader'), declaration.indexOf('async function prepareSignature'));
   assert.equal(sha256(declarationMarkup), verification.declaration_print_markup_sha256, 'declaration page markup must remain unchanged');
-  const declarationPrint = declaration.match(/  const printDocument = \(\) => \{[\s\S]*?\n  \};/)?.[0];
+  const declarationPrint = declaration.match(/  const printDocument = \(\\) => \{[\s\S]*?\n  \};/)?.[0];
   assert.ok(declarationPrint, 'declaration print handler must exist');
   assert.equal(sha256(declarationPrint), verification.declaration_print_handler_sha256);
 
@@ -24,7 +25,7 @@ test('quote model keeps the new A4 print structure and declaration print invaria
   assert.match(quoteDocument, /className="quote-document quote-model-document"/);
   assert.match(quoteDocument, /regularSections\.map\(\(section, index\) => <Section/);
   assert.match(quoteDocument, /optionalSections\.map\(\(section, index\) => <Section/);
-  assert.match(quoteDocument, /TOTALE GENERALE IVA INCLUSA/);
+  assert.match(quoteDocument, /TOTALE PREVENTIVO \+ IVA/);
   assert.doesNotMatch(quoteDocument, /Subtotale|SUBTOTALE/);
 
   const styles = await read('../src/styles.css');
