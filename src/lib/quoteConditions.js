@@ -19,5 +19,6 @@ export function visibleQuoteConditions(quote = {}) {
     value: String(quote[key] || ''),
     format: quote.formats?.[key],
     showWhenEmpty: showEmpty[key],
-  })).filter(row => row.value.trim() || row.showWhenEmpty);
+    visible: quote.visibility?.[key] !== false,
+  })).filter(row => row.visible && (row.value.trim() || row.showWhenEmpty));
 }
