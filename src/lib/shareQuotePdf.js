@@ -1,7 +1,8 @@
 import { calcTotal, money, formatDate } from './domain.js';
 import { LOGO_URL } from '../config/branding.js';
-import { normalizeTextFormat, quoteSectionPriceTotal, quoteSectionHasPrice, quoteSectionsFor } from './quoteSections.js';
+import { normalizeTextFormat, quoteSectionsFor } from './quoteSections.js';
 import { visibleQuoteConditions } from './quoteConditions.js';
+import { richHtmlForValue } from './richText.js';
 
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
@@ -14,6 +15,17 @@ const TABLE_BLUE = '#526b98';
 const TEXT = '#20232a';
 const MUTED = '#596777';
 const RULE = '#d5dce3';
+
+function quoteElementVisible(quote, key) {
+  if (key === 'title') return quote?.showScopeTitle !== false && quote?.visibility?.title !== false;
+  if (key === 'subtitle') return quote?.showScopeSubtitle !== false && quote?.visibility?.subtitle !== false;
+  return quote?.visibility?.[key] !== false;
+}
+
+function quoteDisplayNumber(value) {
+  const cleaned = String(value || '').trim().replace(/^P\s*/i, '');
+  return `P ${cleaned || '—'}`;
+}
 
 const WIN_ANSI_SPECIAL = new Map([
   ['€', 0x80], ['‚', 0x82], ['ƒ', 0x83], ['„', 0x84], ['…', 0x85],
@@ -106,6 +118,137 @@ function wrapText(value, maxWidth, size, bold = false) {
   return output.length ? output : [''];
 }
 
+function richTextBlocks(value, format = {}) {
+  const plain = String(value ?? '').replace(/\r\n?/g, '\n');
+  const base = normalizeTextFormat(format);
+  const fallback = base.bulletList
+    ? plain.split('\n').filter(row => row.trim()).map(row => ({ listType: 'ul', runs: [{ text: row, bold: base.bold, italic: base.italic, underline: base.underline }], align: base.align, spacing: base.listSpacing }))
+    : plain.split('\n').map(row => ({ listType: '', runs: [{ text: row, bold: base.bold, italic: base.italic, underline: base.underline }], align: base.align, spacing: 0 }));
+  if (typeof DOMParser === 'undefined') return fallback;
+  const html = richHtmlForValue(base, plain);
+  const body = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body;
+  const blocks = [];
+  const inlineRuns = node => {
+    const runs = [];
+    const push = (textValue, style) => {
+      if (!textValue) return;
+      const last = runs[runs.length - 1];
+      if (last && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.fontSize === style.fontSize) last.text += textValue;
+      else runs.push({ text: textValue, ...style });
+    };
+    const walk = (child, inherited) => {
+      if (child.nodeType === 3) { push(child.nodeValue || '', inherited); return; }
+      if (child.nodeType !== 1) return;
+      const tag = child.tagName.toLowerCase();
+      if (tag === 'br' || tag === 'ul' || tag === 'ol') { if (tag === 'br') push('\n', inherited); return; }
+      const next = { ...inherited };
+      if (tag === 'strong' || tag === 'b') next.bold = true;
+      if (tag === 'em' || tag === 'i') next.italic = true;
+      if (tag === 'u') next.underline = true;
+      if (child.style?.fontWeight && Number.parseInt(child.style.fontWeight, 10) >= 600) next.bold = true;
+      if (child.style?.fontStyle === 'italic') next.italic = true;
+      if (/underline/.test(child.style?.textDecoration || '')) next.underline = true;
+      if (child.style?.fontSize) next.fontSize = Number.parseFloat(child.style.fontSize) || next.fontSize;
+      for (const nested of child.childNodes) walk(nested, next);
+    };
+    for (const child of node.childNodes) walk(child, { bold: base.bold, italic: base.italic, underline: base.underline, fontSize: base.fontSize });
+    return runs;
+  };
+  const blockFrom = (node, listType = '') => {
+    const align = ['left', 'center', 'right', 'justify'].includes(node.style?.textAlign) ? node.style.textAlign : base.align;
+    const lineHeight = Number.parseFloat(node.style?.lineHeight) || base.lineSpacing;
+    const marginBottom = Number.parseFloat(node.style?.marginBottom);
+    const spacing = Number.isFinite(marginBottom) ? marginBottom : (listType ? base.listSpacing : 0);
+    const runs = inlineRuns(node);
+    if (!runs.length && !listType) return;
+    blocks.push({ runs: runs.length ? runs : [{ text: '', bold: base.bold, italic: base.italic, underline: base.underline, fontSize: base.fontSize }], listType, align, lineHeight, spacing });
+  };
+  const walkContainer = container => {
+    let pending = [];
+    const flush = () => {
+      if (!pending.length) return;
+      const holder = body.ownerDocument.createElement('span');
+      pending.forEach(node => holder.append(node.cloneNode(true)));
+      blockFrom(holder);
+      pending = [];
+    };
+    for (const child of container.childNodes) {
+      if (child.nodeType === 1 && ['ul', 'ol'].includes(child.tagName.toLowerCase())) {
+        flush();
+        const type = child.tagName.toLowerCase();
+        for (const item of [...child.children].filter(element => element.tagName.toLowerCase() === 'li')) {
+          blockFrom(item, type);
+          for (const nested of [...item.children].filter(element => ['ul', 'ol'].includes(element.tagName.toLowerCase()))) walkContainer(nested);
+        }
+      } else if (child.nodeType === 1 && ['div', 'p'].includes(child.tagName.toLowerCase())) {
+        flush();
+        blockFrom(child);
+        for (const nested of [...child.querySelectorAll(':scope > ul, :scope > ol')]) walkContainer(nested);
+      } else pending.push(child);
+    }
+    flush();
+  };
+  walkContainer(body);
+  return blocks.length ? blocks : fallback;
+}
+
+function wrapRichRuns(runs, maxWidth, baseSize, baseFormat) {
+  const rows = [];
+  let current = [];
+  let width = 0;
+  const pushText = (textValue, style) => {
+    if (!textValue) return;
+    const last = current[current.length - 1];
+    if (last && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.size === style.size) last.text += textValue;
+    else current.push({ text: textValue, ...style });
+  };
+  const flush = () => { rows.push(current); current = []; width = 0; };
+  for (const run of runs) {
+    const ratio = Math.max(.55, Math.min(2, (Number(run.fontSize) || baseFormat.fontSize) / Math.max(1, baseFormat.fontSize)));
+    const runSize = baseSize * ratio;
+    const style = { bold: run.bold === true, italic: run.italic === true, underline: run.underline === true, size: runSize };
+    for (const token of (String(run.text || '').match(/[^\s]+(?:\s+|$)|\n/g) || [])) {
+      if (token === '\n') { flush(); continue; }
+      let next = token;
+      let tokenWidth = estimateTextWidth(next, style.size, style.bold);
+      if (!current.length) { next = next.trimStart(); tokenWidth = estimateTextWidth(next, style.size, style.bold); }
+      if (current.length && width + tokenWidth > maxWidth) { flush(); next = next.trimStart(); tokenWidth = estimateTextWidth(next, style.size, style.bold); }
+      if (tokenWidth > maxWidth && next.trim()) {
+        const chunks = wrapText(next.trim(), maxWidth, style.size, style.bold);
+        chunks.forEach((chunk, index) => { if (index < chunks.length - 1) { pushText(chunk, style); flush(); } else pushText(chunk, style); });
+        width = estimateTextWidth(next.trim().split(/\s+/).pop() || '', style.size, style.bold);
+      } else { pushText(next, style); width += tokenWidth; }
+    }
+  }
+  if (current.length || !rows.length) flush();
+  return rows;
+}
+
+function layoutRichText(value, format = {}, maxWidth = CONTENT_WIDTH, baseSize = 8.5) {
+  const normalized = normalizeTextFormat(format);
+  const rows = [];
+  let listType = '';
+  let listIndex = 0;
+  for (const block of richTextBlocks(value, normalized)) {
+    if (block.listType) listIndex = block.listType === listType ? listIndex + 1 : 1;
+    else listIndex = 0;
+    listType = block.listType || '';
+    const indent = block.listType ? 12 : 0;
+    const wrapped = wrapRichRuns(block.runs, Math.max(30, maxWidth - indent), baseSize, normalized);
+    const leading = baseSize * (Number(block.lineHeight) || normalized.lineSpacing);
+    wrapped.forEach((runs, index) => rows.push({
+      runs,
+      align: block.align || normalized.align,
+      marker: block.listType && index === 0 ? (block.listType === 'ol' ? `${listIndex}.` : '•') : '',
+      indent,
+      leading,
+      after: index === wrapped.length - 1 ? (Number(block.spacing) || 0) * 0.75 : 0,
+    }));
+  }
+  const height = rows.reduce((sum, row) => sum + row.leading + row.after, 0);
+  return { rows, height };
+}
+
 function asciiBytes(value) {
   return new TextEncoder().encode(value);
 }
@@ -190,18 +333,16 @@ export async function createQuotePdf(quote, settings = {}) {
     if (first) {
       drawLogo();
       const headingX = RIGHT;
-      text('OFFERTA ECONOMICA', headingX, PAGE_HEIGHT - 51, { size: 12, bold: true, color: GOLD, align: 'right' });
-      text('PREVENTIVO', headingX, PAGE_HEIGHT - 77, { size: 23, bold: true, color: '#151515', align: 'right' });
       const numberFormat = style(quote.formats?.number);
-      const numberAlignment = numberFormat.align === 'justify' ? 'right' : numberFormat.align;
-      const numberAnchor = numberAlignment === 'left' ? headingX - 245 : numberAlignment === 'center' ? headingX - 122 : headingX;
-      text(`N. ${quote.number || '—'} / ${String(quote.date || '').slice(0, 4) || new Date().getFullYear()} | Data: ${formatDate(quote.date)}`, numberAnchor, PAGE_HEIGHT - 95, {
-        size: numberFormat.fontSize * 0.77, bold: numberFormat.bold, italic: numberFormat.italic,
-        underline: numberFormat.underline, color: MUTED, align: numberAlignment,
+      if (quoteElementVisible(quote, 'documentTitle')) text('PREVENTIVO', headingX, PAGE_HEIGHT - 31, { size: 15, bold: true, color: '#20232a', align: 'right' });
+      if (quoteElementVisible(quote, 'number')) text(quoteDisplayNumber(quote.number), headingX, PAGE_HEIGHT - 74, {
+        size: 36, bold: true, italic: numberFormat.italic,
+        underline: numberFormat.underline, color: '#20232a', align: 'right',
       });
-      text(`Validità offerta: ${Math.max(0, Number(quote.validityDays ?? 30) || 0)} giorni`, headingX, PAGE_HEIGHT - 109, { size: 8.5, color: MUTED, align: 'right' });
-      line(LEFT, PAGE_HEIGHT - 126, RIGHT, PAGE_HEIGHT - 126, '#151515', 1.1);
-      let companyY = PAGE_HEIGHT - 153;
+      if (quoteElementVisible(quote, 'date')) text(formatDate(quote.date), headingX, PAGE_HEIGHT - 101, { size: 18, bold: true, color: '#20232a', align: 'right' });
+      if (quoteElementVisible(quote, 'validity')) text(`Validità offerta: ${Math.max(0, Number(quote.validityDays ?? 30) || 0)} giorni`, headingX, PAGE_HEIGHT - 111, { size: 8.5, color: MUTED, align: 'right' });
+      line(LEFT, PAGE_HEIGHT - 136, RIGHT, PAGE_HEIGHT - 136, '#151515', 1.1);
+      let companyY = PAGE_HEIGHT - 163;
       text('DITTA ESECUTRICE', LEFT, companyY, { size: 9.5, bold: true, color: GOLD });
       companyY -= 18;
       text(`${settings.name || settings.companyName || 'CHIARADIA IMPIANTI'} ${settings.contact || ''}`, LEFT, companyY, { size: 9, bold: true });
@@ -215,10 +356,10 @@ export async function createQuotePdf(quote, settings = {}) {
       for (const value of companyLines) {
         for (const row of wrapText(value, 245, 8.3)) { text(row, LEFT, companyY, { size: 8.3 }); companyY -= 11; }
       }
-      line(LEFT + CONTENT_WIDTH / 2, PAGE_HEIGHT - 155, LEFT + CONTENT_WIDTH / 2, PAGE_HEIGHT - 250, GOLD, 1.8);
+      line(LEFT + CONTENT_WIDTH / 2, PAGE_HEIGHT - 165, LEFT + CONTENT_WIDTH / 2, PAGE_HEIGHT - 260, GOLD, 1.8);
       const clientX = LEFT + CONTENT_WIDTH / 2 + 17;
-      let clientY = PAGE_HEIGHT - 153;
-      text('SPETT.LE COMMITTENTE', clientX, clientY, { size: 9.5, bold: true, color: GOLD });
+      let clientY = PAGE_HEIGHT - 163;
+      text('CLIENTE', clientX, clientY, { size: 9.5, bold: true, color: GOLD });
       clientY -= 18;
       const clientFields = [
         { field: 'client', value: quote.client || '[Nome / Ragione Sociale Cliente]', bold: true },
@@ -267,18 +408,33 @@ export async function createQuotePdf(quote, settings = {}) {
     if (y - height >= PAGE_BOTTOM + reserve) return;
     beginContinuationPage();
   };
-  const paragraph = (value, format = {}, options = {}) => {
+  const drawRichText = (value, format = {}, options = {}) => {
     const f = style(format);
     const size = Number(options.size || f.fontSize * 0.72);
-    const maxWidth = CONTENT_WIDTH - (options.indent || 0);
-    const leading = size * 1.35;
-    const rows = wrapText(value, maxWidth, size, f.bold);
-    rows.forEach((row, index) => {
-      if (y - leading < PAGE_BOTTOM + 70) beginContinuationPage();
-      text(row, LEFT + (options.indent || 0), y, { size, bold: f.bold, italic: f.italic, underline: f.underline, align: f.align, justifyWidth: index < rows.length - 1 ? maxWidth : 0, color: options.color || TEXT });
-      y -= leading;
-    });
-    y -= Number(options.after ?? 3);
+    const x = Number(options.x ?? LEFT);
+    const width = Number(options.width ?? CONTENT_WIDTH);
+    const layout = layoutRichText(value, f, width, size);
+    let cursor = Number(options.top ?? y);
+    for (const row of layout.rows) {
+      if (cursor - row.leading < PAGE_BOTTOM + 65) { beginContinuationPage(); cursor = y; }
+      const available = Math.max(20, width - row.indent);
+      const rowWidth = row.runs.reduce((sum, run) => sum + estimateTextWidth(run.text, run.size, run.bold), 0);
+      let runX = x + row.indent;
+      if (row.align === 'right') runX += available - rowWidth;
+      else if (row.align === 'center') runX += (available - rowWidth) / 2;
+      if (row.marker) text(row.marker, x + 1, cursor, { size: Math.min(9, size), bold: row.marker !== '•', color: options.color || MUTED });
+      for (const run of row.runs) {
+        text(run.text, runX, cursor, { size: run.size, bold: run.bold, italic: run.italic, underline: run.underline, color: options.color || TEXT });
+        runX += estimateTextWidth(run.text, run.size, run.bold);
+      }
+      cursor -= row.leading + row.after;
+    }
+    return { cursor, height: layout.height };
+  };
+  const paragraph = (value, format = {}, options = {}) => {
+    const indent = Number(options.indent || 0);
+    const result = drawRichText(value, format, { size: Number(options.size || style(format).fontSize * 0.72), x: LEFT + indent, width: CONTENT_WIDTH - indent, color: options.color || TEXT });
+    y = result.cursor - Number(options.after ?? 3);
   };
   const sectionHeading = (title, number, format = {}) => {
     const heading = `${number}. ${title || ''}`.trim();
@@ -307,9 +463,9 @@ export async function createQuotePdf(quote, settings = {}) {
     y -= 19;
   };
   const drawItem = (item, optional = false) => {
-    const title = String(item.title || item.desc?.split('\n')[0] || '').trim();
-    const description = String(item.description || item.desc?.split('\n').slice(1).join('\n') || '').trim();
-    if (!title && !description) return;
+    const title = item.showTitle !== false ? String(item.title || item.desc?.split('\n')[0] || '').trim() : '';
+    const description = item.showDescription !== false ? String(item.description || item.desc?.split('\n').slice(1).join('\n') || '').trim() : '';
+    if (!title && !description && item.showPrice !== true) return;
     const titleFormat = style(item.titleFormat);
     const descriptionFormat = style(item.descriptionFormat);
     const titleSize = titleFormat.fontSize * 0.68;
@@ -318,52 +474,13 @@ export async function createQuotePdf(quote, settings = {}) {
     const showPrice = item.showPrice === true;
     const price = showPrice && priceValue !== null && priceValue !== '' && Number.isFinite(Number(priceValue)) ? money(priceValue) : '';
     const textWidth = CONTENT_WIDTH - (showPrice ? 100 : 0);
-    const titleRows = title ? wrapText(title, textWidth, titleSize, titleFormat.bold) : [];
-    const bulletIndent = Math.max(9, descriptionSize * 1.8);
-    const bulletGroups = description && descriptionFormat.bulletList
-      ? description.replace(/\r\n?/g, '\n').split('\n').filter(row => row.trim()).map(row => wrapText(row, Math.max(40, textWidth - bulletIndent), descriptionSize, descriptionFormat.bold))
-      : [];
-    const descriptionRows = description && !descriptionFormat.bulletList ? wrapText(description, textWidth, descriptionSize, descriptionFormat.bold) : [];
-    const titleLeading = titleSize * 1.35;
-    const descriptionLeading = descriptionSize * descriptionFormat.lineSpacing;
-    const bulletRowCount = bulletGroups.reduce((count, rows) => count + rows.length, 0);
-    const listSpacingPoints = descriptionFormat.listSpacing * 0.75;
-    const descriptionHeight = descriptionFormat.bulletList
-      ? bulletRowCount * descriptionLeading + Math.max(0, bulletGroups.length - 1) * listSpacingPoints
-      : descriptionRows.length * descriptionLeading;
-    const rowHeight = Math.max(19, titleRows.length * titleLeading + descriptionHeight + 7);
+    const titleLayout = title ? layoutRichText(title, titleFormat, textWidth, titleSize) : { height: 0 };
+    const descriptionLayout = description ? layoutRichText(description, descriptionFormat, textWidth, descriptionSize) : { height: 0 };
+    const rowHeight = Math.max(19, titleLayout.height + descriptionLayout.height + 7);
     ensureRoom(rowHeight + 4, 55);
     let top = y - 1;
-    titleRows.forEach((row, index) => {
-      text(row, LEFT, top, { size: titleSize, bold: titleFormat.bold, italic: titleFormat.italic, underline: titleFormat.underline, align: titleFormat.align, justifyWidth: index < titleRows.length - 1 ? textWidth : 0 });
-      top -= titleLeading;
-    });
-    if (descriptionFormat.bulletList) {
-      const bulletTextWidth = Math.max(40, textWidth - bulletIndent);
-      const bulletAnchor = descriptionFormat.align === 'right'
-        ? LEFT + bulletIndent + bulletTextWidth
-        : descriptionFormat.align === 'center'
-          ? LEFT + bulletIndent + bulletTextWidth / 2
-          : LEFT + bulletIndent;
-      bulletGroups.forEach((rows, groupIndex) => {
-        text('•', LEFT + bulletIndent / 2, top, { size: descriptionSize, bold: true, align: 'center', color: MUTED });
-        rows.forEach((row, rowIndex) => {
-          text(row, bulletAnchor, top, { size: descriptionSize, bold: descriptionFormat.bold, italic: descriptionFormat.italic, underline: descriptionFormat.underline, align: descriptionFormat.align, justifyWidth: descriptionFormat.align === 'justify' && rowIndex < rows.length - 1 ? bulletTextWidth : 0, color: MUTED });
-          top -= descriptionLeading;
-        });
-        if (groupIndex < bulletGroups.length - 1) top -= listSpacingPoints;
-      });
-    } else {
-      const descriptionAnchor = descriptionFormat.align === 'right'
-        ? LEFT + textWidth
-        : descriptionFormat.align === 'center'
-          ? LEFT + textWidth / 2
-          : LEFT;
-      descriptionRows.forEach((row, index) => {
-        text(row, descriptionAnchor, top, { size: descriptionSize, bold: descriptionFormat.bold, italic: descriptionFormat.italic, underline: descriptionFormat.underline, align: descriptionFormat.align, justifyWidth: descriptionFormat.align === 'justify' && index < descriptionRows.length - 1 ? textWidth : 0, color: MUTED });
-        top -= descriptionLeading;
-      });
-    }
+    if (title) top = drawRichText(title, titleFormat, { x: LEFT, top, width: textWidth, size: titleSize }).cursor - 2;
+    if (description) top = drawRichText(description, descriptionFormat, { x: LEFT, top, width: textWidth, size: descriptionSize, color: MUTED }).cursor;
     if (showPrice) {
       text(`${optional ? '+ ' : ''}${price || '€'}`, RIGHT - 73, y - 1, { size: 9.4, bold: true, align: 'right' });
       line(RIGHT - 68, y - 4, RIGHT, y - 4, '#202020', 0.6);
@@ -372,9 +489,10 @@ export async function createQuotePdf(quote, settings = {}) {
     y -= rowHeight + 2;
   };
   const drawSection = (section, number, optionalIndex = 0) => {
+    if (section.showInDocument === false || !quoteElementVisible(quote, 'sections')) return;
     const title = String(section.title || '').trim() || (section.optional ? 'EVENTUALI INTEGRAZIONI ED EXTRA' : '');
     if (title) sectionHeading(title, number, section.format);
-    (section.groups || []).forEach((group, groupIndex) => {
+    (section.groups || []).filter(group => group.showInDocument !== false).forEach((group, groupIndex) => {
       drawGroupHeading(group.title, groupIndex, group.format);
       (group.items || []).forEach(item => drawItem(item, section.optional));
     });
@@ -382,97 +500,63 @@ export async function createQuotePdf(quote, settings = {}) {
 
   beginPage(true);
   const scopeFields = [
-    { label: 'Oggetto dell’intervento:', value: quote.title || '', format: quote.formats?.title },
-    { label: 'Materiali e dotazioni inclusi:', value: quote.subtitle || '', format: quote.formats?.subtitle },
-    ...(String(quote.intro || '').trim() ? [{ label: '', value: quote.intro, format: quote.formats?.intro }] : []),
+    ...(quoteElementVisible(quote, 'title') ? [{ label: 'Oggetto dell’intervento:', value: quote.title || '', format: quote.formats?.title }] : []),
+    ...(quoteElementVisible(quote, 'subtitle') ? [{ label: 'Materiali e dotazioni inclusi:', value: quote.subtitle || '', format: quote.formats?.subtitle }] : []),
+    ...(quoteElementVisible(quote, 'intro') && String(quote.intro || '').trim() ? [{ label: '', value: quote.intro, format: quote.formats?.intro }] : []),
   ].map(field => {
     const format = style(field.format);
     const size = format.fontSize * 0.72;
     const labelWidth = estimateTextWidth(field.label, 8.8, true) + (field.label ? 4 : 0);
     const value = String(field.value || '').trim();
-    const valueRows = value ? wrapText(value, CONTENT_WIDTH - 25 - labelWidth, size, format.bold) : [];
-    return { ...field, format, size, labelWidth, valueRows, height: Math.max(13, valueRows.length * size * 1.35 + 2) };
+    const valueWidth = CONTENT_WIDTH - 25 - labelWidth;
+    const valueLayout = value ? layoutRichText(value, format, valueWidth, size) : { rows: [], height: 0 };
+    return { ...field, format, size, labelWidth, valueLayout, height: Math.max(13, valueLayout.height + 2) };
   });
-  const scopeHeight = 13 + scopeFields.reduce((sum, field) => sum + field.height + 2, 0) + 6;
-  ensureRoom(scopeHeight + 4);
-  rect(LEFT, y - scopeHeight, CONTENT_WIDTH, scopeHeight, '#f5f5f5');
-  rect(LEFT, y - scopeHeight, 3, scopeHeight, GOLD);
-  let scopeY = y - 12;
-  scopeFields.forEach(field => {
-    const labelX = LEFT + 13;
-    if (field.label) text(field.label, labelX, scopeY, { size: 8.8, bold: true });
-    const valueX = labelX + field.labelWidth;
-    if (field.valueRows.length) {
-      field.valueRows.forEach((row, rowIndex) => {
-        const x = rowIndex === 0 ? valueX : labelX;
-        const width = rowIndex === 0 ? RIGHT - x - 13 : CONTENT_WIDTH - 25;
-        const alignX = field.format.align === 'right' ? x + width : field.format.align === 'center' ? x + width / 2 : x;
-        text(row, alignX, scopeY, {
-          size: field.size, bold: field.format.bold, italic: field.format.italic,
-          underline: field.format.underline, align: field.format.align,
-          justifyWidth: rowIndex < field.valueRows.length - 1 ? width : 0,
-        });
-        if (rowIndex < field.valueRows.length - 1) scopeY -= field.size * 1.35;
-      });
-    } else if (field.label) {
-      line(valueX, scopeY - 2, RIGHT - 13, scopeY - 2, '#69717d', 0.45);
-    }
-    scopeY -= field.height + 2;
-  });
-  y -= scopeHeight + 12;
-  const regularSections = sections.filter(section => !section.optional);
-  const optionalSections = sections.filter(section => section.optional);
-  regularSections.forEach((section, index) => drawSection(section, index + 1));
-  if (optionalSections.length) optionalSections.forEach((section, index) => drawSection(section, regularSections.length + index + 1, index));
+  if (scopeFields.length) {
+    const scopeHeight = 13 + scopeFields.reduce((sum, field) => sum + field.height + 2, 0) + 6;
+    ensureRoom(scopeHeight + 4);
+    rect(LEFT, y - scopeHeight, CONTENT_WIDTH, scopeHeight, '#f5f5f5');
+    rect(LEFT, y - scopeHeight, 3, scopeHeight, GOLD);
+    let scopeY = y - 12;
+    scopeFields.forEach(field => {
+      const labelX = LEFT + 13;
+      if (field.label) text(field.label, labelX, scopeY, { size: 8.8, bold: true });
+      const valueX = labelX + field.labelWidth;
+      if (field.valueLayout.rows.length) {
+        const valueWidth = CONTENT_WIDTH - 25 - field.labelWidth;
+        drawRichText(field.value, field.format, { x: valueX, top: scopeY, width: valueWidth, size: field.size, color: TEXT });
+      } else if (field.label) {
+        line(valueX, scopeY - 2, RIGHT - 13, scopeY - 2, '#69717d', 0.45);
+      }
+      scopeY -= field.height + 2;
+    });
+    y -= scopeHeight + 12;
+  }
+  const regularSections = sections.filter(section => !section.optional && section.showInDocument !== false);
+  const optionalSections = sections.filter(section => section.optional && section.showInDocument !== false);
+  if (quoteElementVisible(quote, 'sections')) regularSections.forEach((section, index) => drawSection(section, index + 1));
+  if (quoteElementVisible(quote, 'sections') && optionalSections.length) optionalSections.forEach((section, index) => drawSection(section, regularSections.length + index + 1, index));
   if (!sections.length && quote.lines?.length) {
     sections.forEach((section, index) => drawSection(section, index + 1));
   }
-  if (String(quote.extraIntro || '').trim()) paragraph(quote.extraIntro, quote.formats?.extraIntro, { size: 8.5, indent: 8, after: 5, color: MUTED });
+  if (quoteElementVisible(quote, 'extraIntro') && String(quote.extraIntro || '').trim()) paragraph(quote.extraIntro, quote.formats?.extraIntro, { size: 8.5, indent: 8, after: 5, color: MUTED });
 
-  const economicSections = sections.filter(section => !section.optional && String(section.title || '').trim());
-  const economicRows = economicSections.map(section => {
-    const label = `Totale ${section.title} (IVA esclusa)`;
-    const lines = wrapText(label, CONTENT_WIDTH - 145, 8.5);
-    const hasPrice = quoteSectionHasPrice(section);
-    return { section, label, lines, height: Math.max(18, lines.length * 10 + 7), hasPrice };
-  }).filter(row => row.hasPrice || row.section.showTotalWhenEmpty === true);
-  const economicRowsHeight = economicRows.reduce((sum, row) => sum + row.height, 0);
-  ensureRoom(112 + economicRowsHeight, 50);
-  const summaryTop = y - 4;
-  text('RIEPILOGO ECONOMICO', LEFT, summaryTop, { size: 13, bold: true });
-  line(LEFT, summaryTop - 8, RIGHT, summaryTop - 8, GOLD, 1.7);
-  let rowTop = summaryTop - 16;
-  economicRows.forEach(row => {
-    const rowBottom = rowTop - row.height;
-    const labelY = rowTop - 11;
-    row.lines.forEach((lineText, index) => text(lineText, LEFT + 14, labelY - index * 10, { size: 8.5 }));
-    const amountY = rowTop - row.height / 2 + 3;
-    text(row.hasPrice ? money(quoteSectionPriceTotal(row.section)) : '€ __________', RIGHT - 13, amountY, { size: 8.5, align: 'right' });
-    line(LEFT + 14, rowBottom, RIGHT - 14, rowBottom, RULE, 0.5);
-    rowTop = rowBottom;
-  });
-  const netY = rowTop - 21;
-  const vatY = netY - 24;
-  const grandY = netY - 52;
-  const boxBottom = grandY - 23;
-  rect(LEFT, boxBottom, CONTENT_WIDTH, summaryTop - 16 - boxBottom, '#ffffff', '#202020');
-  text('TOTALE IMPONIBILE', LEFT + 14, netY, { size: 9, bold: true });
-  text(money(totals.net), RIGHT - 13, netY, { size: 9, bold: true, align: 'right' });
-  line(LEFT + 14, netY - 8, RIGHT - 14, netY - 8, RULE, 0.5);
-  text(`IVA (${Number(quote.vatRate) || 0}%)`, LEFT + 14, vatY, { size: 9 });
-  text(money(totals.vat), RIGHT - 13, vatY, { size: 9, align: 'right' });
-  line(LEFT + 14, vatY - 8, RIGHT - 14, vatY - 8, RULE, 0.5);
-  text('TOTALE GENERALE IVA INCLUSA', LEFT + 14, grandY, { size: 11, bold: true, color: GOLD });
-  text(money(totals.total), RIGHT - 13, grandY, { size: 11, bold: true, color: GOLD, align: 'right' });
-  y = boxBottom - 22;
+  if (quoteElementVisible(quote, 'economics')) {
+    y -= 13;
+    ensureRoom(28, 50);
+    const totalLabel = `TOTALE PREVENTIVO + IVA ${Number(quote.vatRate) || 0}%:`;
+    text(totalLabel, RIGHT - 125, y, { size: 10, bold: true, align: 'right' });
+    text(money(totals.net), RIGHT, y, { size: 11, bold: true, align: 'right' });
+    y -= 25;
+  }
 
   const conditionFields = visibleQuoteConditions(quote).map(field => {
     const format = style(field.format);
     const size = format.fontSize * 0.65;
     const labelWidth = estimateTextWidth(`${field.label}:`, size, true) + 4;
     const value = String(field.value || '').trim();
-    const rows = value ? wrapText(value, CONTENT_WIDTH - labelWidth - 19, size, format.bold) : [];
-    return { ...field, format, size, labelWidth, rows, height: Math.max(15, rows.length * size * 1.35 + 4) };
+    const layout = value ? layoutRichText(value, format, CONTENT_WIDTH - labelWidth - 19, size) : { rows: [], height: 0 };
+    return { ...field, format, size, labelWidth, layout, height: Math.max(15, layout.height + 4) };
   });
   if (conditionFields.length) {
     const conditionsHeight = conditionFields.reduce((sum, field) => sum + field.height + 3, 0);
@@ -487,30 +571,41 @@ export async function createQuotePdf(quote, settings = {}) {
       text('•', LEFT + 3, labelY, { size: 9, bold: true, color: MUTED });
       text(`${field.label}:`, LEFT + 15, labelY, { size: field.size, bold: true, color: TEXT });
       const valueX = LEFT + 15 + field.labelWidth;
-      if (field.rows.length) {
-        field.rows.forEach((row, rowIndex) => {
-          const x = rowIndex === 0 ? valueX : LEFT + 15;
-          const width = rowIndex === 0 ? RIGHT - x : CONTENT_WIDTH - 15;
-          text(row, x, labelY - rowIndex * field.size * 1.35, {
-            size: field.size, bold: field.format.bold, italic: field.format.italic,
-            underline: field.format.underline, align: field.format.align,
-            justifyWidth: rowIndex < field.rows.length - 1 ? width : 0, color: TEXT,
-          });
-        });
+      if (field.layout.rows.length) {
+        const width = RIGHT - valueX;
+        drawRichText(field.value, field.format, { x: valueX, top: labelY, width, size: field.size, color: TEXT });
       } else {
         line(valueX, labelY - 2, RIGHT, labelY - 2, '#69717d', 0.5);
       }
       y -= field.height + 3;
     });
   }
-  ensureRoom(73, 35);
-  const signY = Math.max(PAGE_BOTTOM + 35, y - 10);
-  text(`${settings.name || settings.companyName || 'CHIARADIA IMPIANTI'} ${settings.contact || ''}`, LEFT, signY, { size: 8.8, bold: true });
-  text('Per Accettazione — Il Committente', LEFT + CONTENT_WIDTH / 2 + 12, signY, { size: 8.8, bold: true });
-  line(LEFT, signY - 38, LEFT + CONTENT_WIDTH / 2 - 12, signY - 38, '#656b74', 0.55);
-  line(LEFT + CONTENT_WIDTH / 2 + 12, signY - 38, RIGHT, signY - 38, '#656b74', 0.55);
-  text('Timbro e Firma', LEFT, signY - 52, { size: 8, color: MUTED });
-  text('Luogo e data: __________________ — Timbro e Firma', LEFT + CONTENT_WIDTH / 2 + 12, signY - 52, { size: 8, color: MUTED });
+  const showPlaceDate = quoteElementVisible(quote, 'placeDate');
+  const showSupplierSignature = quoteElementVisible(quote, 'supplierSignature');
+  const showClientSignature = quoteElementVisible(quote, 'clientSignature');
+  if (showPlaceDate || showSupplierSignature || showClientSignature) {
+    ensureRoom(showPlaceDate && (showSupplierSignature || showClientSignature) ? 115 : 68, 35);
+    const placeDateY = Math.max(PAGE_BOTTOM + (showPlaceDate && (showSupplierSignature || showClientSignature) ? 102 : 60), y - 10);
+    if (showPlaceDate) {
+      text('Luogo e data:', LEFT, placeDateY, { size: 8.5, color: MUTED });
+      const placeDateLineStart = LEFT + estimateTextWidth('Luogo e data:', 8.5) + 6;
+      line(placeDateLineStart, placeDateY - 2, placeDateLineStart + 130, placeDateY - 2, '#656b74', 0.55);
+    }
+    const signY = showPlaceDate ? placeDateY - 42 : placeDateY - 10;
+    const columnGap = 24;
+    const columnWidth = (CONTENT_WIDTH - columnGap) / 2;
+    if (showSupplierSignature) {
+      text(`${settings.name || settings.companyName || 'CHIARADIA IMPIANTI'} ${settings.contact || ''}`, LEFT, signY, { size: 8.8, bold: true });
+      line(LEFT, signY - 38, LEFT + columnWidth, signY - 38, '#656b74', 0.55);
+      text('Timbro e Firma', LEFT, signY - 52, { size: 8, color: MUTED });
+    }
+    if (showClientSignature) {
+      const clientSignX = LEFT + columnWidth + columnGap;
+      text('Per Accettazione — Il Committente', clientSignX, signY, { size: 8.8, bold: true });
+      line(clientSignX, signY - 38, RIGHT, signY - 38, '#656b74', 0.55);
+      text('Timbro e Firma', clientSignX, signY - 52, { size: 8, color: MUTED });
+    }
+  }
 
   pages.forEach((pageCommands, index) => {
     commands = pageCommands;
